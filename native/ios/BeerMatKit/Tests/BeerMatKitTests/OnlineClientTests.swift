@@ -49,8 +49,11 @@ final class OnlineClientTests: XCTestCase {
         p.arguments = ["node", "-e", "import('./shared/achievements.js').then(m => console.log(JSON.stringify(m.badges.map(({id, name, description}) => ({id, name, description})))))"]
         p.currentDirectoryURL = root; p.standardOutput = output
         do { try p.run() } catch { throw XCTSkip("Node.js is needed for this test") }
+        // Read before waiting: node can't exit while its output fills the pipe (64 KB), so waiting first hung once the
+        // dictionary grew past it.
+        let data = output.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        let expected = try JSONSerialization.jsonObject(with: output.fileHandleForReading.readDataToEndOfFile()) as! [[String: String]]
+        let expected = try JSONSerialization.jsonObject(with: data) as! [[String: String]]
         let bundled = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("native/ios/BeerMat/badges.json"))) as! [[String: String]]
         XCTAssertEqual(expected, bundled, "copy native/android/app/src/main/assets/badges.json (regenerated from shared/achievements.js)")
     }
