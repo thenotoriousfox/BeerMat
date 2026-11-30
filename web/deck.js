@@ -42,8 +42,12 @@ async function start() {
   // Relay mode: already authenticated through BeerMat Online, no sign-in needed.
   if (relay) {
     if (await refresh(true)) return run();
-    say(t('The laptop isn’t relaying yet. It may take a few seconds — try refreshing.'), true);
+    // The laptop starts sending its state once a phone listens (it hears so at its next check-in, within 30 seconds):
+    // so listen now, and show the deck when the first state arrives.
     $('signIn').hidden = true; $('deck').hidden = true;
+    say(t('Waiting for the laptop: it can take up to 30 seconds…')); clearTimeout(messageTimer);
+    stream = new EventSource(`${relay.base}/relay/${relay.keyId}/events?token=${encodeURIComponent(relay.token)}`);
+    stream.onmessage = async () => {if (!state && await refresh(true)) {say(''); run();}};
     return;
   }
   try {

@@ -125,3 +125,13 @@ test('relay connect requires account access', async () => {
     assert.equal(denied.status, 403);
   } finally {await done();}
 });
+
+test('BeerMat Online serves the relayed phone deck’s page and the scripts it loads', async () => {
+  const {online, done} = await setup();
+  try {
+    const page = await fetch(online + '/relay-deck');
+    assert.equal(page.status, 200, 'the page (a /v1/-only check used to answer it Not Found)');
+    assert.match(await page.text(), /window\.__relay=/);
+    for (const file of ['/deck.js', '/app.js', '/compat.js', '/i18n.js', '/style.css']) assert.equal((await fetch(online + file)).status, 200, file);
+  } finally {await done();}
+});
