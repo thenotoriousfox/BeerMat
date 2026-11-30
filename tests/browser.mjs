@@ -119,8 +119,11 @@ try {
   await host.locator('#markCards select').evaluate(select => select.blur());
   for (let i = 0; i < 2; i++) await host.waitForResponse(response => response.url().endsWith('/api/host/review'));
   assert.equal(await host.locator('#markCards select').inputValue(), '0', 'Polling must preserve unsaved marks');
-  await host.locator('#markCards button').click(); await waitFor(host, () => document.getElementById('markCards').textContent.includes('0 pts'));
-  await host.locator('#markCards select').selectOption('1'); await host.locator('#markCards button').click(); await waitFor(host, () => document.getElementById('markCards').textContent.includes('1 pts'));
+  const saveSheet = host.locator('#markCards button:text("Save sheet marks")');
+  await saveSheet.click(); await waitFor(host, () => document.getElementById('markCards').textContent.includes('0 pts'));
+  await host.locator('#markCards select').selectOption('1'); await saveSheet.click(); await waitFor(host, () => document.getElementById('markCards').textContent.includes('1 pts'));
+  // Once answers close, 📺 Show on TV puts the team's answer in the TV's spotlight.
+  await host.locator('#markCards [data-spotlight]').click(); await waitFor(host, () => /answer is on the TV/.test(document.body.textContent));
   // A typed answer as the Qt desk shows it: ✓ Right, ✗ Wrong, −1 and +1 beside the points.
   await host.locator('#reviewSelect').selectOption('1');
   const typed = host.locator('#markCards .card', {hasText: 'hi'});

@@ -379,6 +379,10 @@ button.buzzer.clip { font-size: 1.8rem; background: radial-gradient(circle at 35
 .first-photo .avatar { width: min(60vh, 86vw); height: min(60vh, 86vw); margin: 0; border: 10px solid var(--gold); box-shadow: var(--glow-gold); }
 .first-initial { display: inline-grid; place-items: center; font-size: min(30vh, 46vw); font-weight: 900; color: var(--on-accent); background: linear-gradient(160deg, var(--gold-hi), var(--gold-2)); }
 .first-place .winner-name { margin: 2vh 0 1vh; }
+/* A team's answer in the spotlight: a smaller photo, so a long answer has room to wrap. */
+.first-place[data-question=answer] .first-photo .avatar { width: min(40vh, 70vw); height: min(40vh, 70vw); }
+.first-place[data-question=answer] .winner-score { max-width: 90vw; overflow-wrap: anywhere; }
+.first-place[data-question=answer] .first-initial { font-size: min(20vh, 36vw); }
 /* What each team answered, on the board after a closest-wins reveal. */
 .leaderboard li:has(.board-answer) .team-name { flex: 1; }
 .leaderboard li:has(.board-answer) strong { min-width: 4.5em; text-align: right; }

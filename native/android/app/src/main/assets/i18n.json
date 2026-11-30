@@ -771,6 +771,22 @@
   "Le score ne change pas",
   "El marcador no cambia"
  ],
+ "📺 THEIR ANSWER": [
+  "📺 LEUR RÉPONSE",
+  "📺 SU RESPUESTA"
+ ],
+ "“{answer}”": [
+  "« {answer} »",
+  "«{answer}»"
+ ],
+ "📺 Show on TV": [
+  "📺 Montrer à l’écran",
+  "📺 Mostrar en la tele"
+ ],
+ "{team}’s answer is on the TV": [
+  "La réponse de {team} est à l’écran",
+  "La respuesta de {team} sale en la tele"
+ ],
  "Your number (closest without going over)": [
   "Votre nombre (le plus proche sans dépasser)",
   "Vuestro número (el más cercano sin pasarse)"

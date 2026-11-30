@@ -1079,6 +1079,7 @@ Item {
             property string boardDone: ""
             property int fastTrackSeen: -1
             property int varSeen: -1
+            property int answerSeen: -1
             property var shameShown: ({})  // team names already shamed this reveal
             // VAR Check: "VAR CHECK" over a drum roll, then the decision.
             Timer {
@@ -1142,6 +1143,17 @@ Item {
                             varDecision.check = v; varDecision.restart()
                         }
                     }
+                    // A team's answer, put in the spotlight from a desk or phone deck, seen happening.
+                    const a = root.tv.answerSpotlight
+                    if (a && a.id !== spotlight.answerSeen) {
+                        const fresh = spotlight.answerSeen !== -1 || root.serverNow - a.at < 3000
+                        spotlight.answerSeen = a.id
+                        if (fresh) {
+                            spotlight.shownFor = null
+                            spotlight.show({kind: root.t("📺 THEIR ANSWER"), names: a.name, photos: a.photo ? [a.photo] : [], initials: [a.name.charAt(0).toUpperCase()],
+                                            detail: root.t("“{answer}”", {answer: a.answer || "—"}), answer: true}, 7000)
+                        }
+                    }
                     // Fast Track: a team jumping into first place, seen happening.
                     const f = root.tv.fastTrack
                     if (f && f.id !== spotlight.fastTrackSeen) {
@@ -1161,8 +1173,11 @@ Item {
                 scale: spotlight.shown ? 1 : 0.7
                 // The photos get the height the words leave (with a margin), and joint leaders share the width.
                 readonly property int count: spotlight.shown ? Math.max(1, spotlight.shown.initials.length) : 1
-                readonly property int discSize: Math.max(240, Math.min(spotlight.height - spotKind.height - spotNames.height - spotDetail.height - 3 * spacing - 60,
-                                                                       (spotlight.width - 160 - (count - 1) * 30) / count))
+                // A team's answer is the moment itself: a smaller photo, the answer big beneath it.
+                readonly property bool answer: !!(spotlight.shown && spotlight.shown.answer)
+                readonly property int discSize: answer ? Math.max(120, Math.min(spotlight.height * 0.28, spotlight.height - spotKind.height - spotNames.height - spotDetail.height - 3 * spacing - 60))
+                                                       : Math.max(240, Math.min(spotlight.height - spotKind.height - spotNames.height - spotDetail.height - 3 * spacing - 60,
+                                                                                (spotlight.width - 160 - (count - 1) * 30) / count))
                 Behavior on scale { NumberAnimation { duration: 600; easing.type: Easing.OutBack } }
                 Text { id: spotKind; anchors.horizontalCenter: parent.horizontalCenter; text: spotlight.shown ? spotlight.shown.kind : ""; color: root.pal.gold; font.pixelSize: 48; font.weight: Font.Bold; font.letterSpacing: 8 }
                 Row {
@@ -1209,7 +1224,11 @@ Item {
                     font.pixelSize: text.length <= 24 ? 110 : text.length <= 48 ? 84 : 64
                     wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; maximumLineCount: 3; elide: Text.ElideRight
                 }
-                Text { id: spotDetail; anchors.horizontalCenter: parent.horizontalCenter; text: spotlight.shown ? spotlight.shown.detail : ""; color: root.pal.goldHi; font.family: Theme.display; font.pixelSize: 56; font.weight: Font.Bold }
+                // A team's answer can be long: it wraps within the screen, smaller the longer it is.
+                Text { id: spotDetail; objectName: "spotlightDetail"; anchors.horizontalCenter: parent.horizontalCenter; width: Math.min(implicitWidth, spotlight.width - 160)
+                       text: spotlight.shown ? spotlight.shown.detail : ""; color: root.pal.goldHi; font.family: Theme.display; font.weight: Font.Bold
+                       font.pixelSize: !spotColumn.answer ? 56 : text.length <= 30 ? 120 : text.length <= 80 ? 84 : 60
+                       wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; maximumLineCount: 4; elide: Text.ElideRight }
             }
         }
 

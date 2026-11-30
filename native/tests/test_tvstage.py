@@ -220,6 +220,23 @@ class TvStageTest(unittest.TestCase):
         self.assertEqual(spotlight.property('shown').property('detail').toString(), '+2 points')
         self.show(state(q=question(), varCheck={'id': 3, 'team': 'Owls', 'status': 'overturned', 'points': 2, 'decided': time.time() * 1000}), 'var-check')
 
+    def test_a_teams_answer_in_the_spotlight(self):
+        """A desk or phone deck puts a team's answer in the spotlight: the team and what it put, wrapped within the screen."""
+        spotlight = self.stage.findChild(QObject, 'spotlight')
+        self.show(state(q=question()))
+        spotlight.setProperty('shown', None)
+        answer = 'The Battle of Hastings, fought in 1066 between the Normans and the English, on a hill near the town'
+        self.show(state(q=question(), answerSpotlight={'id': 2, 'question': 1, 'team': 't', 'name': 'Owls', 'photo': None, 'answer': answer, 'at': time.time() * 1000}), 'answer-spotlight')
+        shown = spotlight.property('shown')
+        self.assertEqual(shown.property('kind').toString(), '📺 THEIR ANSWER')
+        self.assertEqual(shown.property('names').toString(), 'Owls')
+        self.assertEqual(shown.property('detail').toString(), f'“{answer}”')
+        detail = self.stage.findChild(QObject, 'spotlightDetail')
+        self.assertLessEqual(detail.property('width'), spotlight.property('width') - 160, 'a long answer wraps within the screen')
+        spotlight.setProperty('shown', None)
+        self.show(state(q=question(), answerSpotlight={'id': 2, 'question': 1, 'team': 't', 'name': 'Owls', 'photo': None, 'answer': answer, 'at': time.time() * 1000}))
+        self.assertFalse(spotlight.property('shown'), 'only once')
+
     def test_a_looks_tv_json_styles_the_tv(self):
         def items(item):
             yield item

@@ -546,6 +546,8 @@ class DeskTest(DeskCase):
         self.assertTrue(waiting and not any(r['canMark'] or r['submitted'] for r in waiting))
         self.assertTrue(desk.view['markingKey'].startswith('Answer: '))
         self.assertEqual([r['team'] for r in desk.view['answerRows'] if r['present']], [player], 'the live feed shows only answers')
+        # The Live tab lists it too, a multiple-choice answer like any other, ready to mark (the 3-live screenshot).
+        self.assertEqual([(r['team'], r['canMark']) for r in desk.view['liveRows'] if r['present']], [(player, True)])
 
         desk.closeAnswers()
         wait(lambda: desk.view['phase'] == 'Answers closed' and desk.view['canReveal'], what='answers to close')
@@ -561,6 +563,14 @@ class DeskTest(DeskCase):
         wait(lambda: next(t for t in desk.view['allTeams'] if t['id'] == other)['score'] == 2, what='a hand mark', log=self.toasts)
         desk.adjust(other, -2, 'Marked by mistake')
         wait(lambda: next(t for t in desk.view['allTeams'] if t['id'] == other)['score'] == 0, what='a score correction', log=self.toasts)
+        # From the Live tab: marked wrong, then right again, and the team's answer put in the TV's spotlight.
+        mine = next(t['id'] for t in desk.view['allTeams'] if t['name'] == player)
+        desk.markLive(mine, 0)
+        wait(lambda: next(t for t in desk.view['allTeams'] if t['id'] == mine)['score'] == 0, what='marked wrong from the Live tab', log=self.toasts)
+        desk.markLive(mine, desk.view['liveFull'])
+        wait(lambda: next(t for t in desk.view['allTeams'] if t['id'] == mine)['score'] == 1, what='marked right from the Live tab', log=self.toasts)
+        desk.spotlightAnswer(0, mine)
+        wait(lambda: (desk.tv.get('answerSpotlight') or {}).get('answer') == 'B. Mars', what='the answer in the TV spotlight', log=self.toasts)
         desk.teamNote(other, 'Table 4')
         wait(lambda: next(t for t in desk.view['allTeams'] if t['id'] == other)['note'] == 'Table 4', what='a team note', log=self.toasts)
         desk.setBlockedWords('rude\nworse')

@@ -9,9 +9,9 @@ ColumnLayout {
     id: live
     required property var view
     readonly property var q: view.question || null
-    // The current question's answers (choice questions show their counts on the tiles instead), as Teams & marking
-    // has them; not while it is marking a past question.
-    readonly property var feed: q && !(view.marking && view.marking.past) && !(q.options && q.options.length) ? (view.answerRows || []).filter(r => r.present) : []
+    // Every team's answer to the question in play, whatever its format (Teams & marking's list, even while that is on a
+    // past question), to mark right or wrong and put in the TV's spotlight.
+    readonly property var feed: q ? (view.liveRows || []).filter(r => r.present) : []
     property real now: Date.now()
     readonly property real remainingMs: q && q.deadline ? Math.max(0, q.deadline - now) : (q ? q.remaining : 0)
     Timer { interval: 200; running: live.visible; repeat: true; onTriggered: live.now = Date.now() }
@@ -257,16 +257,31 @@ ColumnLayout {
                         Repeater {
                             model: live.feed
                             delegate: Rectangle {
+                                id: feedCard
+                                objectName: "liveAnswer"
                                 required property var modelData
-                                readonly property bool marked: !view.canClose
-                                width: Math.min(feedFlow.width, Math.max(220, feedText.implicitWidth + 32)); height: 58; radius: 12
-                                color: marked && modelData.points > 0 ? Qt.rgba(Theme.good.r, Theme.good.g, Theme.good.b, 0.16) : Theme.panelRaised
-                                border.color: marked && modelData.points > 0 ? Theme.good : Theme.line
+                                readonly property bool closed: !!view.liveClosed
+                                // Right or wrong as soon as the team has locked its answer in (a sheet is marked item by item
+                                // in Teams & marking); the spotlight once answers close.
+                                readonly property bool markable: modelData.canMark && !view.liveSheet
+                                width: Math.min(feedFlow.width, Math.max(260, feedText.implicitWidth + 32)); height: feedText.implicitHeight + 24; radius: 12
+                                color: closed && modelData.points > 0 ? Qt.rgba(Theme.good.r, Theme.good.g, Theme.good.b, 0.16) : Theme.panelRaised
+                                border.color: closed && modelData.points > 0 ? Theme.good : Theme.line
                                 Column {
                                     id: feedText
-                                    anchors.verticalCenter: parent.verticalCenter; x: 16; width: parent.width - 32
-                                    Text { text: modelData.team + (parent.parent.marked ? `  ·  ${modelData.points} pts` : ""); color: Theme.muted; font.pixelSize: 12; font.weight: Font.Bold; elide: Text.ElideRight; width: parent.width }
-                                    Text { text: modelData.value || "—"; color: Theme.text; font.pixelSize: 17; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.min(implicitWidth, 600) }
+                                    anchors.verticalCenter: parent.verticalCenter; x: 16; width: parent.width - 32; spacing: 6
+                                    Text { text: modelData.team + (feedCard.closed || feedCard.markable ? `  ·  ${modelData.points} pts` : ""); color: Theme.muted; font.pixelSize: 12; font.weight: Font.Bold; elide: Text.ElideRight; width: parent.width }
+                                    Text { text: modelData.submitted ? (modelData.value || "—") : "(marked by hand)"; color: modelData.submitted ? Theme.text : Theme.muted; font.pixelSize: 17; font.weight: Font.DemiBold
+                                           wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight; width: Math.min(implicitWidth, 600) }
+                                    Row {
+                                        visible: feedCard.markable || (feedCard.closed && feedCard.modelData.submitted); spacing: 6
+                                        DeskButton { objectName: "liveRight"; visible: feedCard.markable; text: "✓ Right"; implicitHeight: 30; kind: feedCard.modelData.points === view.liveFull ? "primary" : "quiet"
+                                                     enabled: !desk.busy; onClicked: desk.markLive(feedCard.modelData.teamId, view.liveFull) }
+                                        DeskButton { objectName: "liveWrong"; visible: feedCard.markable; text: "✗ Wrong"; implicitHeight: 30; kind: feedCard.modelData.points === 0 ? "danger" : "quiet"
+                                                     enabled: !desk.busy; onClicked: desk.markLive(feedCard.modelData.teamId, 0) }
+                                        DeskButton { objectName: "liveSpotlight"; visible: feedCard.closed && feedCard.modelData.submitted; text: "📺 Show on TV"; implicitHeight: 30
+                                                     enabled: !desk.busy; onClicked: desk.spotlightAnswer(0, feedCard.modelData.teamId) }
+                                    }
                                 }
                             }
                         }
