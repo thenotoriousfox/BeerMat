@@ -225,6 +225,52 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
     fun send() { if (deck?.canSend == true) act("send", done = t("Question sent to the phones")) }
     /** VAR Check ruling: overturned gives the question's points; either way the TV shows the decision. */
     /** Overrule the automatic marking: this team's points for the question in play. */
+    // ---- Teams and Tools (as the desk's Teams & marking and its Tools button) ----
+    fun setView(view: String) = act("settings", JSONObject().put("displayMode", view), t("The TV changed"))
+    fun setVarCheck(limit: String) = act("settings", JSONObject().put("varCheck", limit), t("Saved"))
+    fun setSwitch(key: String, on: Boolean) = act("settings", JSONObject().put(key, on), t("Saved"))
+    fun spinList(text: String) {
+        val items = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (items.size < 2) return say(t("Put at least two entries on the wheel, one per line"), true)
+        act("wheel", JSONObject().put("items", org.json.JSONArray(items)), t("The wheel is spinning on the TV"))
+    }
+    fun spinTeams() = act("wheel", JSONObject().put("kind", "weighted"), t("The wheel is spinning on the TV"))
+    fun spinSaved(id: String) = act("wheel", JSONObject().put("saved", id), t("The wheel is spinning on the TV"))
+    fun startTimer(minutes: String, seconds: String, label: String) {
+        val total = (minutes.trim().ifEmpty { "0" }.toIntOrNull() ?: -1) * 60 + (seconds.trim().ifEmpty { "0" }.toIntOrNull() ?: -1)
+        if (total < 1) return say(t("Set the minutes and seconds first"), true)
+        act("timer", JSONObject().put("action", "start").put("seconds", total).put("label", label.trim()), t("Countdown on the TV"))
+    }
+    fun pauseTimer(paused: Boolean) = act("timer", JSONObject().put("action", if (paused) "resume" else "pause"), if (paused) t("Countdown carries on") else t("Countdown paused"))
+    fun stopTimer() = act("timer", JSONObject().put("action", "stop"), t("Countdown removed"))
+    fun fastTrack(team: String?, first: Boolean) {
+        if (team.isNullOrEmpty()) return say(t("Choose a team first"), true)
+        act("fasttrack", JSONObject().put("team", team).put("action", if (first) "first" else "wheel"), if (first) t("Fast Track: into first place") else t("The Fast Track wheel is spinning on the TV"))
+    }
+    fun askOnTheFly(type: String, options: Int, seconds: Int, points: Int) =
+        act("fly", JSONObject().put("type", type).put("seconds", seconds).put("points", points).also { if (type == "choice") it.put("options", options) }, t("Question on the fly: answers open"))
+    fun setFlyAnswer(answer: String) = act("fly/answer", JSONObject().put("question", current).put("answer", answer.trim()), t("Answer set: teams marked"))
+    fun bingoVerdict(call: DeckBingoCall, correct: Boolean) =
+        act("bingo-verdict", JSONObject().put("shout", call.id).put("correct", correct), if (correct) t("{team}: bingo!", "team" to call.name) else t("{team}: not a bingo", "team" to call.name))
+    fun admitAll() = act("admit", JSONObject(), t("Everyone waiting is in"))
+    fun admit(team: DeckTeamRef) = act("team", JSONObject().put("id", team.id).put("action", "admit"), t("{team} is in", "team" to team.name))
+    fun photo(team: DeckTeamRef, approve: Boolean) =
+        act("team", JSONObject().put("id", team.id).put("action", if (approve) "approvePhoto" else "rejectPhoto"), if (approve) t("Photo approved: it’s on the TV") else t("Photo removed"))
+    fun adjust(team: DeckTeamRef?, points: String, reason: String): Boolean {
+        val n = points.trim().toIntOrNull()
+        if (team == null || n == null || n == 0 || reason.isBlank()) { say(t("Choose a team, the points and a reason"), true); return false }
+        act("adjust", JSONObject().put("team", team.id).put("points", n).put("reason", reason.trim()), t("{team}: {points} points ({reason})", "team" to team.name, "points" to (if (n > 0) "+$n" else "$n"), "reason" to reason.trim()))
+        return true
+    }
+
+    /** A random number from the first number to the last on the TV's wheel (as the desk's Tools; 2–60 numbers). */
+    fun spinNumber(from: String, to: String) {
+        val min = from.trim().toIntOrNull(); val max = to.trim().toIntOrNull()
+        if (min == null || max == null || max <= min) return say(t("Type a whole number in each box, the second bigger than the first"), true)
+        if (max - min >= 60) return say(t("The wheel holds up to 60 numbers"), true)
+        act("wheel", JSONObject().put("kind", "number").put("min", min).put("max", max), t("The wheel is spinning on the TV: {min} to {max}", "min" to min, "max" to max))
+    }
+
     fun spotlight(team: DeckAnswer) = act("spotlight", JSONObject().put("team", team.team).put("question", current), t("{team}’s answer is on the TV", "team" to team.name))
     fun mark(team: DeckAnswer, points: Int) = act("mark", JSONObject().put("team", team.team).put("question", current).put("points", points), t("{team}: {points} points", "team" to team.name, "points" to points))
     fun ruleVar(check: Long, decision: String) = act("var", JSONObject().put("id", check).put("decision", decision), if (decision == "overturned") t("VAR Check: overturned") else t("VAR Check: the decision stands"))

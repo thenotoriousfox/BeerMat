@@ -830,3 +830,20 @@ body[data-role=player] .lock-confirm h2 { font-size: 1.7rem; margin: 0; }
 body[data-role=player] .lock-confirm .lock-answer { font-size: 1.4rem; font-weight: 600; color: var(--gold-hi); margin: 0; overflow-wrap: anywhere; }
 body[data-role=player] .lock-confirm button { min-height: 76px; font-size: 1.45rem; border-radius: 22px; }
 body[data-role=player] .lock-confirm .lock-yes { margin-top: 18px; }
+
+/* The phone deck's random number wheel: From and To side by side. */
+.deck-wheel-range { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.deck-wheel-range input { width: 100%; font-size: 1.3rem; }
+
+/* The phone deck's Teams and Tools panels. */
+.deck-panel summary { font-weight: 800; font-size: 1.15rem; cursor: pointer; padding: 4px 0; }
+.deck-panel h3 { margin: 18px 0 6px; }
+.deck-panel .count { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 99px; background: var(--gold); color: var(--on-accent); font-size: .85rem; text-align: center; }
+.deck-form { display: grid; gap: 8px; margin: 8px 0; }
+.deck-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.deck-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.deck-list li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.deck-list li > span { flex: 1; }
+.deck-photo { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; }
+.deck-switches { display: grid; gap: 4px; margin: 6px 0 10px; }
+.deck-panel textarea { width: 100%; }

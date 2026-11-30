@@ -1,6 +1,12 @@
 package uk.beermat.player.ui
 
 import androidx.compose.foundation.background
+import uk.beermat.player.deck.DeckTeamRef
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -119,6 +125,8 @@ private fun DeckRun(vm: DeckViewModel, ui: DeckUi, d: DeckState) {
     BigButton(stepLabel(d.nextStep), enabled = d.canNext && !ui.busy, modifier = Modifier.testTag("deckNext")) { if (d.nextStep == "finish") confirm = "finish" else vm.next() }
     if (d.back != null) TextButton({ if (d.backAnswers > 0) confirm = "back" else vm.back() }, enabled = !ui.busy) { Text(t("Back: {step}", "step" to d.back.replaceFirstChar { it.lowercase() })) }
     if (!d.deskOpen) Text(t("The desk isn’t open on the laptop: clips, songs and sounds need it."), color = Brand.goldHi, fontSize = 13.sp)
+    TeamsPanel(vm, ui, d)
+    ToolsPanel(vm, ui, d)
 
     Text(t("Leaderboard"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
     if (d.teams.isEmpty()) Text(t("No teams yet"), color = Brand.muted)
@@ -203,9 +211,25 @@ private fun QuestionCard(vm: DeckViewModel, ui: DeckUi, d: DeckState, q: DeckQue
                 OutlinedButton({ vm.desk("pauseAudio") }, enabled = !busy) { Text(t("Pause or carry on")) }
             }
         }
+        // A team's BINGO call, checked here as on the desk.
+        q.bingoCalls.forEach { c ->
+            Text(t("{team} called BINGO ({stage})", "team" to c.name, "stage" to t(BINGO_STAGES[c.stage] ?: c.stage)), fontWeight = FontWeight.Bold, color = Brand.goldHi, modifier = Modifier.padding(top = 10.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ vm.bingoVerdict(c, true) }, enabled = !ui.busy, modifier = Modifier.testTag("deckBingoYes")) { Text(t("✓ Yes, it’s a bingo")) }
+                OutlinedButton({ vm.bingoVerdict(c, false) }, enabled = !ui.busy, modifier = Modifier.testTag("deckBingoNo")) { Text(t("✗ No")) }
+            }
+        }
+        // A question on the fly, closed with no answer yet: its answer marks the teams.
+        if (d.flyNeedsAnswer) {
+            var answer by remember(q.id) { mutableStateOf("") }
+            OutlinedTextField(answer, { answer = it.take(300) }, label = { Text(t("The answer to the question on the fly")) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).testTag("deckFlyAnswer"))
+            OutlinedButton({ vm.setFlyAnswer(answer) }, enabled = !ui.busy && answer.isNotBlank()) { Text(t("Set the answer and mark")) }
+        }
         d.marking?.let { TeamAnswers(vm, ui, it) }
     }
 }
+
+private val BINGO_STAGES = mapOf("line" to "Line", "twoLines" to "Two lines", "fullHouse" to "Full house")
 
 /** What each team answered, with its points; the quizmaster overrules a mark as soon as the team locks its answer in. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -228,5 +252,176 @@ private fun TeamAnswers(vm: DeckViewModel, ui: DeckUi, m: uk.beermat.player.deck
             // Once answers close: the team's answer in the TV's spotlight.
             if (m.canMark && a.answered) OutlinedButton({ vm.spotlight(a) }, enabled = !ui.busy, modifier = Modifier.padding(top = 6.dp).testTag("deckSpotlight")) { Text(t("📺 Show on TV")) }
         }
+    }
+}
+
+/** A part of the deck that opens with a tap (Teams, Tools), with a count of what's waiting. */
+@Composable
+private fun Panel(title: String, tag: String, alert: Int = 0, content: @Composable () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(Brand.panel).padding(14.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+            Text((if (open) "▾ " else "▸ ") + title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (alert > 0) Text("$alert", color = Brand.onAccent, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(Brand.gold).padding(horizontal = 8.dp))
+        }
+        if (open) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+@Composable
+private fun Heading(text: String) = Text(text, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+
+/** A team to choose, from the teams in the room. */
+@Composable
+private fun TeamPicker(teams: List<DeckTeamRef>, chosen: DeckTeamRef?, tag: String, choose: (DeckTeamRef) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ open = true }, modifier = Modifier.fillMaxWidth().testTag(tag)) { Text(chosen?.name ?: t("Choose a team")) }
+        DropdownMenu(open, { open = false }) { teams.forEach { team -> DropdownMenuItem({ Text(team.name) }, { choose(team); open = false }) } }
+    }
+}
+
+/** The waiting room, photos to approve and score corrections (the desk's Teams & marking). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TeamsPanel(vm: DeckViewModel, ui: DeckUi, d: DeckState) = Panel(t("Teams"), "deckTeams", d.waiting.size + d.photos.size) {
+    if (d.waiting.isNotEmpty()) {
+        Text(t("{n} team(s) waiting to be let in", "n" to d.waiting.size), color = Brand.muted)
+        BigButton(t("Let everyone in"), enabled = !ui.busy, modifier = Modifier.testTag("deckAdmitAll")) { vm.admitAll() }
+        d.waiting.forEach { team -> Row(verticalAlignment = Alignment.CenterVertically) { Text(team.name, Modifier.weight(1f)); OutlinedButton({ vm.admit(team) }, enabled = !ui.busy) { Text(t("Let in")) } } }
+    }
+    d.photos.forEach { team ->
+        Text(t("{team}’s photo", "team" to team.name))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ vm.photo(team, true) }, enabled = !ui.busy) { Text(t("Approve")) }
+            OutlinedButton({ vm.photo(team, false) }, enabled = !ui.busy) { Text(t("Reject")) }
+        }
+    }
+    Heading(t("Correct a score"))
+    var team by remember { mutableStateOf<DeckTeamRef?>(null) }
+    var points by rememberSaveable { mutableStateOf("") }
+    var reason by rememberSaveable { mutableStateOf("") }
+    TeamPicker(d.inRoom, team?.takeIf { it in d.inRoom }, "deckAdjustTeam") { team = it }
+    OutlinedTextField(points, { points = it.take(4) }, label = { Text(t("Points (+ or −)")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("deckAdjustPoints"))
+    OutlinedTextField(reason, { reason = it.take(200) }, label = { Text(t("Reason (shown in the results)")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("deckAdjustReason"))
+    BigButton(t("Correct score"), enabled = !ui.busy) { if (vm.adjust(team, points, reason)) { points = ""; reason = "" } }
+}
+
+private val VIEWS = listOf("auto" to "Auto: join, questions, and the leaderboard when you show it", "join" to "How to join (QR codes)", "leaderboard" to "Leaderboard",
+    "question" to "Question & media", "wheel" to "Spin the wheel", "winner" to "Winner celebration", "slides" to "Slides", "blank" to "Blank screen")
+private val VAR_LIMITS = listOf("round" to "One per team each round", "night" to "One per team each night", "any" to "No limit", "off" to "Off")
+private val FLY_TYPES = listOf("choice" to "Multiple choice", "letter" to "Letter", "number" to "Number", "text" to "Typed answer")
+
+/** One of a few choices, shown as a button that opens the list. */
+@Composable
+private fun Choice(options: List<Pair<String, String>>, value: String, tag: String, choose: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ open = true }, modifier = Modifier.fillMaxWidth().testTag(tag)) { Text(t(options.firstOrNull { it.first == value }?.second ?: value)) }
+        DropdownMenu(open, { open = false }) { options.forEach { (key, label) -> DropdownMenuItem({ Text(t(label)) }, { choose(key); open = false }) } }
+    }
+}
+
+@Composable
+private fun NumberField(value: String, label: String, tag: String, modifier: Modifier = Modifier, change: (String) -> Unit) =
+    OutlinedTextField(value, { change(it.take(6)) }, label = { Text(label) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = modifier.testTag(tag))
+
+/** The desk's Tools button: what the TV shows, wheels, the countdown, Fast Track, a question on the fly, the room. */
+@Composable
+private fun ToolsPanel(vm: DeckViewModel, ui: DeckUi, d: DeckState) = Panel(t("Tools"), "deckTools") {
+    val tools = d.tools
+    Text(t("The TV shows"), color = Brand.muted)
+    Choice(VIEWS, tools.view, "deckTvView") { vm.setView(it) }
+    Heading(t("Spin the wheel"))
+    NumberWheel(vm, ui)
+    var items by rememberSaveable { mutableStateOf("") }
+    OutlinedTextField(items, { items = it.take(3600) }, label = { Text(t("Your own list (one per line)")) }, minLines = 3, modifier = Modifier.fillMaxWidth().testTag("deckWheelItems"))
+    OutlinedButton({ vm.spinList(items) }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) { Text(t("Spin on the TV")) }
+    OutlinedButton({ vm.spinTeams() }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().testTag("deckTeamWheel")) { Text(t("Teams, weighted")) }
+    tools.wheels.forEach { w -> Row(verticalAlignment = Alignment.CenterVertically) { Text(w.name, Modifier.weight(1f)); OutlinedButton({ vm.spinSaved(w.id) }, enabled = !ui.busy) { Text(t("Spin")) } } }
+    Heading(t("Countdown on the TV"))
+    CountdownTool(vm, ui, tools)
+    Heading(t("Fast Track"))
+    Text(t("A comeback, when the room has earned one: a team jumps into first place, or spins the Fast Track wheel for its prize."), color = Brand.muted, fontSize = 13.sp)
+    var fast by remember { mutableStateOf<DeckTeamRef?>(null) }
+    TeamPicker(d.inRoom, fast?.takeIf { it in d.inRoom }, "deckFastTeam") { fast = it }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ vm.fastTrack(fast?.id, true) }, enabled = !ui.busy, modifier = Modifier.weight(1f).testTag("deckFastFirst")) { Text(t("Into first place")) }
+        OutlinedButton({ vm.fastTrack(fast?.id, false) }, enabled = !ui.busy, modifier = Modifier.weight(1f)) { Text(t("Spin the Fast Track wheel")) }
+    }
+    Heading(t("A question on the fly"))
+    OnTheFlyTool(vm, ui)
+    Heading(t("The room"))
+    DeckState.SWITCHES.forEach { (key, label) ->
+        Row(Modifier.fillMaxWidth().clickable(enabled = !ui.busy) { vm.setSwitch(key, tools.switches[key] != true) }.testTag("deckSwitch-$key"), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(tools.switches[key] == true, { vm.setSwitch(key, it) }, enabled = !ui.busy)
+            Text(t(label), Modifier.weight(1f))
+        }
+    }
+    Text(t("VAR Check (teams appeal their marking)"), color = Brand.muted)
+    Choice(VAR_LIMITS, tools.varCheck, "deckVarLimit") { vm.setVarCheck(it) }
+}
+
+/** A countdown on the TV: started here, then paused, carried on or removed. */
+@Composable
+private fun CountdownTool(vm: DeckViewModel, ui: DeckUi, tools: uk.beermat.player.deck.DeckTools) {
+    val timer = tools.timer
+    if (timer == null) {
+        var minutes by rememberSaveable { mutableStateOf("5") }
+        var seconds by rememberSaveable { mutableStateOf("0") }
+        var label by rememberSaveable { mutableStateOf("") }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NumberField(minutes, t("Minutes"), "deckTimerMinutes", Modifier.weight(1f)) { minutes = it }
+            NumberField(seconds, t("Seconds"), "deckTimerSeconds", Modifier.weight(1f)) { seconds = it }
+        }
+        OutlinedTextField(label, { label = it.take(100) }, label = { Text(t("Label")) }, placeholder = { Text(t("Hand in your answer sheets")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        BigButton(t("Start"), enabled = !ui.busy, modifier = Modifier.testTag("deckTimerStart")) { vm.startTimer(minutes, seconds, label) }
+    } else {
+        val paused = timer.remaining != null
+        // Ticks here between the laptop's updates (its clock, less the difference from this phone's).
+        val skew = remember(tools.serverTime) { tools.serverTime - System.currentTimeMillis() }
+        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(timer, paused) { while (!paused) { delay(500); now = System.currentTimeMillis() } }
+        val left = ((timer.remaining ?: (timer.endsAt - now - skew)).coerceAtLeast(0) + 999) / 1000
+        Text("${timer.label.ifBlank { t("Countdown on the TV") }} · ${left / 60}:${(left % 60).toString().padStart(2, '0')}${if (paused) " · " + t("Paused") else ""}", fontWeight = FontWeight.Bold, color = Brand.goldHi)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ vm.pauseTimer(paused) }, enabled = !ui.busy, modifier = Modifier.weight(1f)) { Text(if (paused) t("Resume") else t("Pause")) }
+            OutlinedButton({ vm.stopTimer() }, enabled = !ui.busy, modifier = Modifier.weight(1f).testTag("deckTimerStop")) { Text(t("Remove")) }
+        }
+    }
+}
+
+/** A question that isn't in the quiz: its kind, options, seconds and points; its answer is set once answers close. */
+@Composable
+private fun OnTheFlyTool(vm: DeckViewModel, ui: DeckUi) {
+    Text(t("Read out a question that isn’t in the quiz; set its answer once answers close."), color = Brand.muted, fontSize = 13.sp)
+    var type by rememberSaveable { mutableStateOf("choice") }
+    var options by rememberSaveable { mutableStateOf("4") }
+    var seconds by rememberSaveable { mutableStateOf("30") }
+    var points by rememberSaveable { mutableStateOf("1") }
+    Text(t("Answered with"), color = Brand.muted)
+    Choice(FLY_TYPES, type, "deckFlyType") { type = it }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (type == "choice") NumberField(options, t("Options"), "deckFlyOptions", Modifier.weight(1f)) { options = it }
+        NumberField(seconds, t("Seconds"), "deckFlySeconds", Modifier.weight(1f)) { seconds = it }
+        NumberField(points, t("Points"), "deckFlyPoints", Modifier.weight(1f)) { points = it }
+    }
+    BigButton(t("Ask it now"), enabled = !ui.busy, modifier = Modifier.testTag("deckFlyAsk")) {
+        vm.askOnTheFly(type, options.toIntOrNull() ?: 4, seconds.toIntOrNull() ?: 30, points.toIntOrNull() ?: 1)
+    }
+}
+
+/** A random number from the first number typed to the last, spun on the TV's wheel. */
+@Composable
+private fun NumberWheel(vm: DeckViewModel, ui: DeckUi) {
+    var from by rememberSaveable { mutableStateOf("1") }
+    var to by rememberSaveable { mutableStateOf("10") }
+    Column(Modifier.fillMaxWidth().testTag("deckNumberWheel")) {
+        Text(t("Random number"), color = Brand.muted)
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(from, { from = it.take(6) }, label = { Text(t("From")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f).testTag("wheelFrom"))
+            OutlinedTextField(to, { to = it.take(6) }, label = { Text(t("To")) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f).testTag("wheelTo"))
+        }
+        BigButton(t("🎡 Spin the wheel"), enabled = !ui.busy, modifier = Modifier.testTag("wheelSpin")) { vm.spinNumber(from, to) }
     }
 }

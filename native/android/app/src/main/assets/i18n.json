@@ -1595,6 +1595,418 @@
   "Réponse dévoilée",
   "Respuesta revelada"
  ],
+ "{team} called BINGO ({stage})": [
+  "{team} a crié BINGO ({stage})",
+  "{team} ha cantado BINGO ({stage})"
+ ],
+ "✓ Yes, it’s a bingo": [
+  "✓ Oui, c’est un bingo",
+  "✓ Sí, es bingo"
+ ],
+ "{team}: bingo!": [
+  "{team} : bingo !",
+  "{team}: ¡bingo!"
+ ],
+ "✗ No": [
+  "✗ Non",
+  "✗ No"
+ ],
+ "{team}: not a bingo": [
+  "{team} : pas de bingo",
+  "{team}: no es bingo"
+ ],
+ "Choose a team": [
+  "Choisissez une équipe",
+  "Elige un equipo"
+ ],
+ "{n} team(s) waiting to be let in": [
+  "{n} équipe(s) attendent d’entrer",
+  "{n} equipo(s) esperando para entrar"
+ ],
+ "Let in": [
+  "Faire entrer",
+  "Dejar entrar"
+ ],
+ "{team} is in": [
+  "{team} est entrée",
+  "{team} ha entrado"
+ ],
+ "{team}’s photo": [
+  "Photo de {team}",
+  "Foto de {team}"
+ ],
+ "Resume": [
+  "Reprendre",
+  "Reanudar"
+ ],
+ "Pause": [
+  "Pause",
+  "Pausa"
+ ],
+ "Spin": [
+  "Tourner",
+  "Girar"
+ ],
+ "The wheel is spinning on the TV": [
+  "La roue tourne sur la télé",
+  "La rueda gira en la tele"
+ ],
+ "The TV changed": [
+  "La télé a changé",
+  "La tele ha cambiado"
+ ],
+ "Everyone waiting is in": [
+  "Toutes les équipes en attente sont entrées",
+  "Todos los que esperaban han entrado"
+ ],
+ "Choose a team, the points and a reason": [
+  "Choisissez une équipe, les points et une raison",
+  "Elige un equipo, los puntos y un motivo"
+ ],
+ "{team}: {points} points ({reason})": [
+  "{team} : {points} points ({reason})",
+  "{team}: {points} puntos ({reason})"
+ ],
+ "Put at least two entries on the wheel, one per line": [
+  "Mettez au moins deux entrées sur la roue, une par ligne",
+  "Pon al menos dos entradas en la rueda, una por línea"
+ ],
+ "Set the minutes and seconds first": [
+  "Réglez d’abord les minutes et les secondes",
+  "Pon primero los minutos y los segundos"
+ ],
+ "Countdown on the TV": [
+  "Compte à rebours sur la télé",
+  "Cuenta atrás en la tele"
+ ],
+ "Countdown carries on": [
+  "Le compte à rebours reprend",
+  "La cuenta atrás continúa"
+ ],
+ "Countdown paused": [
+  "Compte à rebours en pause",
+  "Cuenta atrás en pausa"
+ ],
+ "Countdown removed": [
+  "Compte à rebours retiré",
+  "Cuenta atrás quitada"
+ ],
+ "Choose a team first": [
+  "Choisissez d’abord une équipe",
+  "Elige primero un equipo"
+ ],
+ "Fast Track: into first place": [
+  "Fast Track : à la première place",
+  "Fast Track: al primer puesto"
+ ],
+ "The Fast Track wheel is spinning on the TV": [
+  "La roue Fast Track tourne sur la télé",
+  "La rueda Fast Track gira en la tele"
+ ],
+ "Question on the fly: answers open": [
+  "Question improvisée : réponses ouvertes",
+  "Pregunta improvisada: respuestas abiertas"
+ ],
+ "Answer set: teams marked": [
+  "Réponse enregistrée : équipes notées",
+  "Respuesta fijada: equipos corregidos"
+ ],
+ "Teams can join": [
+  "Les équipes peuvent rejoindre",
+  "Los equipos pueden unirse"
+ ],
+ "Scores visible on the TV and phones": [
+  "Scores visibles sur la télé et les téléphones",
+  "Puntuaciones visibles en la tele y los móviles"
+ ],
+ "Show points (not only positions)": [
+  "Afficher les points (pas seulement les places)",
+  "Mostrar los puntos (no solo los puestos)"
+ ],
+ "Scramble keypads (from the next question)": [
+  "Mélanger les claviers (dès la prochaine question)",
+  "Mezclar los teclados (desde la próxima pregunta)"
+ ],
+ "Waiting room: let teams in by hand": [
+  "Salle d’attente : faire entrer les équipes à la main",
+  "Sala de espera: dejar entrar a los equipos a mano"
+ ],
+ "Team photos": [
+  "Photos d’équipe",
+  "Fotos de equipo"
+ ],
+ "Bingo calls on the TV": [
+  "Annonces du bingo sur la télé",
+  "Cantos del bingo en la tele"
+ ],
+ "Spoken bingo caller": [
+  "Annonceur de bingo parlé",
+  "Locutor del bingo"
+ ],
+ "Bingo board on the TV": [
+  "Tableau du bingo sur la télé",
+  "Tablero del bingo en la tele"
+ ],
+ "Send Question: phones get each question when you send it": [
+  "Envoyer la question : les téléphones reçoivent chaque question quand vous l’envoyez",
+  "Enviar pregunta: los móviles reciben cada pregunta cuando la envías"
+ ],
+ "Multiple choice: phones always show A–F": [
+  "Choix multiple : les téléphones affichent toujours A–F",
+  "Opción múltiple: los móviles siempre muestran A–F"
+ ],
+ "Teams give their table number when they join": [
+  "Les équipes donnent leur numéro de table en rejoignant",
+  "Los equipos dan su número de mesa al unirse"
+ ],
+ "Team groups on the TV’s leaderboard": [
+  "Groupes d’équipes au classement de la télé",
+  "Grupos de equipos en la clasificación de la tele"
+ ],
+ "Play slides after each round": [
+  "Diapositives après chaque manche",
+  "Diapositivas tras cada ronda"
+ ],
+ "Approve": [
+  "Approuver",
+  "Aprobar"
+ ],
+ "Photo approved: it’s on the TV": [
+  "Photo approuvée : elle est sur la télé",
+  "Foto aprobada: está en la tele"
+ ],
+ "Reject": [
+  "Refuser",
+  "Rechazar"
+ ],
+ "Photo removed": [
+  "Photo retirée",
+  "Foto quitada"
+ ],
+ "Line": [
+  "Ligne",
+  "Línea"
+ ],
+ "The answer to the question on the fly": [
+  "La réponse à la question improvisée",
+  "La respuesta a la pregunta improvisada"
+ ],
+ "Set the answer and mark": [
+  "Enregistrer la réponse et noter",
+  "Fijar la respuesta y corregir"
+ ],
+ "Teams": [
+  "Équipes",
+  "Equipos"
+ ],
+ "Let everyone in": [
+  "Faire entrer tout le monde",
+  "Dejar entrar a todos"
+ ],
+ "Correct a score": [
+  "Corriger un score",
+  "Corregir una puntuación"
+ ],
+ "Points (+ or −)": [
+  "Points (+ ou −)",
+  "Puntos (+ o −)"
+ ],
+ "Reason (shown in the results)": [
+  "Raison (affichée dans les résultats)",
+  "Motivo (se muestra en los resultados)"
+ ],
+ "Correct score": [
+  "Corriger le score",
+  "Corregir puntuación"
+ ],
+ "Tools": [
+  "Outils",
+  "Herramientas"
+ ],
+ "The TV shows": [
+  "La télé affiche",
+  "La tele muestra"
+ ],
+ "Auto: join, questions, and the leaderboard when you show it": [
+  "Auto : rejoindre, questions, et le classement quand vous l’affichez",
+  "Auto: unirse, preguntas y la clasificación cuando la muestres"
+ ],
+ "How to join (QR codes)": [
+  "Comment rejoindre (codes QR)",
+  "Cómo unirse (códigos QR)"
+ ],
+ "Question & media": [
+  "Question et médias",
+  "Pregunta y medios"
+ ],
+ "Spin the wheel": [
+  "Faire tourner la roue",
+  "Girar la rueda"
+ ],
+ "Winner celebration": [
+  "Célébration du gagnant",
+  "Celebración del ganador"
+ ],
+ "Slides": [
+  "Diapositives",
+  "Diapositivas"
+ ],
+ "Blank screen": [
+  "Écran noir",
+  "Pantalla en negro"
+ ],
+ "Your own list (one per line)": [
+  "Votre propre liste (une par ligne)",
+  "Tu propia lista (una por línea)"
+ ],
+ "Spin on the TV": [
+  "Faire tourner sur la télé",
+  "Girar en la tele"
+ ],
+ "Teams, weighted": [
+  "Équipes, pondérées",
+  "Equipos, ponderados"
+ ],
+ "Teams lower down the leaderboard get more slices (up to three each).": [
+  "Les équipes plus bas au classement ont plus de parts (jusqu’à trois chacune).",
+  "Los equipos más abajo en la clasificación tienen más porciones (hasta tres cada uno)."
+ ],
+ "Minutes": [
+  "Minutes",
+  "Minutos"
+ ],
+ "Seconds": [
+  "Secondes",
+  "Segundos"
+ ],
+ "Label": [
+  "Libellé",
+  "Etiqueta"
+ ],
+ "Start": [
+  "Démarrer",
+  "Empezar"
+ ],
+ "Remove": [
+  "Retirer",
+  "Quitar"
+ ],
+ "Fast Track": [
+  "Fast Track",
+  "Fast Track"
+ ],
+ "A comeback, when the room has earned one: a team jumps into first place, or spins the Fast Track wheel for its prize.": [
+  "Une remontée, quand la salle l’a méritée : une équipe passe à la première place, ou fait tourner la roue Fast Track pour son prix.",
+  "Una remontada, cuando la sala se la ha ganado: un equipo salta al primer puesto o gira la rueda Fast Track para su premio."
+ ],
+ "Into first place": [
+  "À la première place",
+  "Al primer puesto"
+ ],
+ "Spin the Fast Track wheel": [
+  "Faire tourner la roue Fast Track",
+  "Girar la rueda Fast Track"
+ ],
+ "A question on the fly": [
+  "Une question improvisée",
+  "Una pregunta improvisada"
+ ],
+ "Read out a question that isn’t in the quiz; set its answer once answers close.": [
+  "Lisez une question qui n’est pas dans le quiz ; donnez sa réponse une fois les réponses fermées.",
+  "Lee una pregunta que no está en el quiz; fija su respuesta cuando se cierren las respuestas."
+ ],
+ "Answered with": [
+  "Répondu par",
+  "Se responde con"
+ ],
+ "Multiple choice": [
+  "Choix multiple",
+  "Opción múltiple"
+ ],
+ "Letter": [
+  "Lettre",
+  "Letra"
+ ],
+ "Number": [
+  "Nombre",
+  "Número"
+ ],
+ "Typed answer": [
+  "Réponse tapée",
+  "Respuesta escrita"
+ ],
+ "Options": [
+  "Options",
+  "Opciones"
+ ],
+ "Points": [
+  "Points",
+  "Puntos"
+ ],
+ "Ask it now": [
+  "La poser maintenant",
+  "Hacerla ahora"
+ ],
+ "The room": [
+  "La salle",
+  "La sala"
+ ],
+ "VAR Check (teams appeal their marking)": [
+  "VAR Check (les équipes contestent leur note)",
+  "VAR Check (los equipos recurren su corrección)"
+ ],
+ "One per team each round": [
+  "Un par équipe à chaque manche",
+  "Uno por equipo en cada ronda"
+ ],
+ "One per team each night": [
+  "Un par équipe chaque soirée",
+  "Uno por equipo cada noche"
+ ],
+ "No limit": [
+  "Sans limite",
+  "Sin límite"
+ ],
+ "Off": [
+  "Désactivé",
+  "Desactivado"
+ ],
+ "Building the quiz, sounds, themes and the quiz Wi-Fi stay on the laptop’s desk.": [
+  "La création du quiz, les sons, les thèmes et le Wi-Fi du quiz restent sur le bureau de l’ordinateur.",
+  "Crear el quiz, los sonidos, los temas y el wifi del quiz se quedan en el escritorio del portátil."
+ ],
+ "Hand in your answer sheets": [
+  "Rendez vos feuilles de réponses",
+  "Entregad vuestras hojas de respuestas"
+ ],
+ "Random number": [
+  "Nombre au hasard",
+  "Número al azar"
+ ],
+ "From": [
+  "De",
+  "Desde"
+ ],
+ "To": [
+  "À",
+  "Hasta"
+ ],
+ "🎡 Spin the wheel": [
+  "🎡 Faire tourner la roue",
+  "🎡 Girar la rueda"
+ ],
+ "Type a whole number in each box, the second bigger than the first": [
+  "Tapez un nombre entier dans chaque case, le second plus grand que le premier",
+  "Escribe un número entero en cada casilla, el segundo mayor que el primero"
+ ],
+ "The wheel holds up to 60 numbers": [
+  "La roue contient jusqu’à 60 nombres",
+  "La rueda admite hasta 60 números"
+ ],
+ "The wheel is spinning on the TV: {min} to {max}": [
+  "La roue tourne sur la télé : de {min} à {max}",
+  "La rueda gira en la tele: de {min} a {max}"
+ ],
  "Lock in answer": [
   "Valider la réponse",
   "Confirmar respuesta"

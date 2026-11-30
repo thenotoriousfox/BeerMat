@@ -185,7 +185,11 @@ player, and the TV until the native one is done), `online/`, `site/`, `shared/`.
 * **Release 1.2.2**: The drum roll plays before every reveal again, also from a phone deck relayed through BeerMat
   Online (the quiz server times it from the sound file); a team's answer in the TV's spotlight plays its buzzer; Spotify
   on Windows starts a clip at its start time and plays it at full volume; on phones the typing box takes the focus and
-  locking in an answer is a full screen with big Submit and Cancel buttons.
+  locking in an answer is a full screen with big Submit and Cancel buttons; the final leaderboard always shows the
+  points; the phone deck (Run the night) gets the desk's Tools (what the TV shows, wheels including a random number from
+  one number to another, the countdown, Fast Track, a question on the fly, the room's switches) and Teams (the waiting
+  room, photos, score corrections), and checks BINGO calls; Show on TV and every deck command work through BeerMat
+  Online's relay (Online refused Show on TV; one route list now).
 * **Release 1.2.1**: The quiz Wi-Fi's name and password on the desk's Network page keep what's typed (a status reload
   put back BeerMat and an empty password before Start); BeerMat Online's admin console invites an operator by email when
   they have no account yet, and its messages show above an open dialog.

@@ -236,7 +236,7 @@ queues commands.
 
 **Laptop side** (the relay loop in `server/server.js`): every second while signed in with a live quiz, `POST
 /v1/me/desk/relay {request: signedClaim, state}` pushes a trimmed deck state (the fields the phone deck uses from
-`/api/host/state`, roughly 2–5 KB) and picks up queued commands → `{commands: [{route, body, at}], version}`. The
+`/api/host/state`, roughly 2–5 KB, with `view`, `timer` and `wheels` for the phone's Tools) and picks up queued commands → `{commands: [{route, body, at}], version}`. The
 laptop executes each command as an internal `/api/host/<route>` call. The heartbeat's response includes `relay: true`
 when a phone is waiting on the relay, triggering the loop to start.
 
@@ -246,8 +246,10 @@ state}`. The token is an HMAC scoped to the desk's key ID and account, valid for
 - State: `GET /v1/relay/:keyId/state?token=...` → `{state, version}`.
 - Nudges: `GET /v1/relay/:keyId/events?token=...` (SSE): a version number on each state push from the laptop.
 - Commands: `POST /v1/relay/:keyId/command {token, route, body}`: queued until the laptop's next relay push. Only
-  the same routes a phone deck uses: `send`, `close`, `reveal`, `next`, `back`, `mark`, `buzz`, `board`, `recap`,
-  `pause`, `resume`, `deck-command`, `var`, `settings`, `logout`. Max 10 pending, rate-limited.
+  the routes a phone deck uses, one list for Online and the laptop (`shared/relay-routes.js`): `send`, `close`,
+  `reveal`, `next`, `back`, `mark`, `buzz`, `board`, `recap`, `pause`, `resume`, `deck-command`, `var`, `spotlight`,
+  `settings`, `logout`, and the phone's Tools and Teams: `wheel`, `timer`, `fasttrack`, `fly`, `fly/answer`,
+  `bingo-verdict`, `admit`, `team`, `adjust`. Max 10 pending, 120 a minute.
 
 The relay is in-memory on Online (no database), cleaned up after 90 seconds of no laptop push.
 

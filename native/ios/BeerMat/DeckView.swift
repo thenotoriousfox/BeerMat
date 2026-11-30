@@ -114,6 +114,8 @@ struct DeckRunView: View {
             Button(t("Back: {step}", ["step": back.prefix(1).lowercased() + back.dropFirst()])) { if d.backAnswers > 0 { confirmBack = true } else { deck.back() } }.disabled(deck.busy)
         }
         if !d.deskOpen { Text(t("The desk isn’t open on the laptop: clips, songs and sounds need it.")).font(.footnote).foregroundStyle(Brand.goldHi) }
+        DeckTeamsPanel(d: d)
+        DeckToolsPanel(d: d)
         DeckLeaderboard(teams: d.teams)
         Text(t("Marking, rounds and settings stay on the laptop’s desk.")).font(.footnote).foregroundStyle(Brand.faint).padding(.top, 8)
         Button(t("Stop hosting from this phone")) { deck.leave() }.buttonStyle(.bordered).disabled(deck.busy)
@@ -169,6 +171,8 @@ struct DeckQuestionCard: View {
             DeckVarChecks(checks: d.varChecks)
             DeckControls(d: d, q: q)
             DeckRoundControls(d: d, q: q)
+            DeckBingoCalls(calls: q.bingoCalls)
+            if d.flyNeedsAnswer { DeckFlyAnswer().id(q.id) }
             if let m = d.marking { DeckTeamAnswers(marking: m) }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Brand.panel, in: RoundedRectangle(cornerRadius: 18))
     }
@@ -305,5 +309,273 @@ struct DeckVarChecks: View {
                 }
             }.padding(.top, 8)
         }
+    }
+}
+
+/// A random number from the first number typed to the last, spun on the TV's wheel.
+struct DeckNumberWheel: View {
+    @EnvironmentObject var deck: DeckModel
+    @State private var from = "1"
+    @State private var to = "10"
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(t("Random number")).foregroundStyle(Brand.muted)
+            HStack(spacing: 12) {
+                TextField(t("From"), text: $from).keyboardType(.numbersAndPunctuation).padding(12).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+                TextField(t("To"), text: $to).keyboardType(.numbersAndPunctuation).padding(12).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+            }
+            BigButton(title: t("🎡 Spin the wheel"), enabled: !deck.busy) { deck.spinNumber(from: from, to: to) }
+        }
+    }
+}
+
+/// Teams' BINGO calls, checked here as on the desk.
+struct DeckBingoCalls: View {
+    @EnvironmentObject var deck: DeckModel
+    let calls: [DeckBingoCall]
+    private static let stages = ["line": "Line", "twoLines": "Two lines", "fullHouse": "Full house"]
+    var body: some View {
+        ForEach(calls) { call in
+            Text(t("{team} called BINGO ({stage})", ["team": call.name, "stage": t(Self.stages[call.stage] ?? call.stage)])).fontWeight(.bold).foregroundStyle(Brand.goldHi)
+            HStack {
+                Button(t("✓ Yes, it’s a bingo")) { deck.bingoVerdict(call, correct: true) }.buttonStyle(.bordered).disabled(deck.busy)
+                Button(t("✗ No")) { deck.bingoVerdict(call, correct: false) }.buttonStyle(.bordered).disabled(deck.busy)
+            }
+        }
+    }
+}
+
+/// A question on the fly, closed with no answer yet: its answer marks the teams.
+struct DeckFlyAnswer: View {
+    @EnvironmentObject var deck: DeckModel
+    @State private var answer = ""
+    var body: some View {
+        TextField(t("The answer to the question on the fly"), text: $answer).padding(12).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+        Button(t("Set the answer and mark")) { deck.setFlyAnswer(answer) }.buttonStyle(.bordered).disabled(deck.busy || answer.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+}
+
+/// A part of the deck that opens with a tap (Teams, Tools), with a count of what's waiting.
+struct DeckPanel<Content: View>: View {
+    let title: String
+    var alert = 0
+    @ViewBuilder let content: () -> Content
+    @State private var open = false
+    var body: some View {
+        DisclosureGroup(isExpanded: $open) {
+            VStack(alignment: .leading, spacing: 10) { content() }.padding(.top, 8)
+        } label: {
+            HStack {
+                Text(title).font(.headline)
+                if alert > 0 { Text("\(alert)").font(.caption.bold()).padding(.horizontal, 8).foregroundStyle(Brand.onAccent).background(Brand.gold, in: Capsule()) }
+            }
+        }.padding(14).background(Brand.panel, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// A team to choose, from the teams in the room.
+struct DeckTeamPicker: View {
+    let teams: [DeckTeamRef]
+    @Binding var chosen: String
+    var body: some View {
+        Picker(t("Team"), selection: $chosen) {
+            Text(t("Choose a team")).tag("")
+            ForEach(teams) { Text($0.name).tag($0.id) }
+        }.pickerStyle(.menu)
+    }
+}
+
+/// The waiting room, photos to approve and score corrections (the desk's Teams & marking).
+struct DeckTeamsPanel: View {
+    @EnvironmentObject var deck: DeckModel
+    let d: DeckState
+    var body: some View {
+        DeckPanel(title: t("Teams"), alert: d.waiting.count + d.photos.count) {
+            DeckWaiting(waiting: d.waiting)
+            DeckPhotos(photos: d.photos)
+            DeckAdjust(teams: d.inRoom)
+        }
+    }
+}
+
+struct DeckWaiting: View {
+    @EnvironmentObject var deck: DeckModel
+    let waiting: [DeckTeamRef]
+    var body: some View {
+        if !waiting.isEmpty {
+            Text(t("{n} team(s) waiting to be let in", ["n": waiting.count])).foregroundStyle(Brand.muted)
+            BigButton(title: t("Let everyone in"), enabled: !deck.busy) { deck.admitAll() }
+            ForEach(waiting) { team in
+                HStack { Text(team.name); Spacer(); Button(t("Let in")) { deck.admit(team) }.buttonStyle(.bordered).disabled(deck.busy) }
+            }
+        }
+    }
+}
+
+struct DeckPhotos: View {
+    @EnvironmentObject var deck: DeckModel
+    let photos: [DeckTeamRef]
+    var body: some View {
+        ForEach(photos) { team in
+            Text(t("{team}’s photo", ["team": team.name]))
+            HStack {
+                Button(t("Approve")) { deck.photo(team, approve: true) }.buttonStyle(.bordered).disabled(deck.busy)
+                Button(t("Reject")) { deck.photo(team, approve: false) }.buttonStyle(.bordered).disabled(deck.busy)
+            }
+        }
+    }
+}
+
+struct DeckAdjust: View {
+    @EnvironmentObject var deck: DeckModel
+    let teams: [DeckTeamRef]
+    @State private var team = ""
+    @State private var points = ""
+    @State private var reason = ""
+    var body: some View {
+        Text(t("Correct a score")).fontWeight(.bold)
+        DeckTeamPicker(teams: teams, chosen: $team)
+        TextField(t("Points (+ or −)"), text: $points).keyboardType(.numbersAndPunctuation).padding(12).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+        TextField(t("Reason (shown in the results)"), text: $reason).padding(12).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+        BigButton(title: t("Correct score"), enabled: !deck.busy) {
+            if deck.adjust(teams.first { $0.id == team }, points: points, reason: reason) { points = ""; reason = "" }
+        }
+    }
+}
+
+/// The desk's Tools button: what the TV shows, wheels, the countdown, Fast Track, a question on the fly, the room.
+struct DeckToolsPanel: View {
+    let d: DeckState
+    var body: some View {
+        DeckPanel(title: t("Tools")) {
+            DeckTvView(tools: d.tools)
+            Text(t("Spin the wheel")).fontWeight(.bold)
+            DeckNumberWheel()
+            DeckWheels(wheels: d.tools.wheels)
+            Text(t("Countdown on the TV")).fontWeight(.bold)
+            DeckCountdown(tools: d.tools)
+            DeckFastTrack(teams: d.inRoom)
+            DeckOnTheFly()
+            DeckRoom(tools: d.tools)
+        }
+    }
+}
+
+struct DeckTvView: View {
+    @EnvironmentObject var deck: DeckModel
+    let tools: DeckTools
+    private static let views = [("auto", "Auto: join, questions, and the leaderboard when you show it"), ("join", "How to join (QR codes)"), ("leaderboard", "Leaderboard"),
+                                ("question", "Question & media"), ("wheel", "Spin the wheel"), ("winner", "Winner celebration"), ("slides", "Slides"), ("blank", "Blank screen")]
+    var body: some View {
+        Text(t("The TV shows")).foregroundStyle(Brand.muted)
+        Picker(t("The TV shows"), selection: Binding(get: { tools.view }, set: { deck.setView($0) })) {
+            ForEach(Array(Self.views.enumerated()), id: \.offset) { _, v in Text(t(v.1)).tag(v.0) }
+        }.pickerStyle(.menu)
+    }
+}
+
+struct DeckWheels: View {
+    @EnvironmentObject var deck: DeckModel
+    let wheels: [DeckWheel]
+    @State private var items = ""
+    var body: some View {
+        Text(t("Your own list (one per line)")).foregroundStyle(Brand.muted)
+        TextEditor(text: $items).frame(minHeight: 90).padding(6).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+        Button(t("Spin on the TV")) { deck.spinList(items) }.buttonStyle(.bordered).disabled(deck.busy)
+        Button(t("Teams, weighted")) { deck.spinTeams() }.buttonStyle(.bordered).disabled(deck.busy)
+        ForEach(wheels) { w in
+            HStack { Text(w.name); Spacer(); Button(t("Spin")) { deck.spinSaved(w.id) }.buttonStyle(.bordered).disabled(deck.busy) }
+        }
+    }
+}
+
+struct DeckCountdown: View {
+    @EnvironmentObject var deck: DeckModel
+    let tools: DeckTools
+    @State private var minutes = "5"
+    @State private var seconds = "0"
+    @State private var label = ""
+    var body: some View {
+        if let timer = tools.timer { DeckCountdownRunning(timer: timer, serverTime: tools.serverTime) }
+        else {
+            HStack(spacing: 12) {
+                TextField(t("Minutes"), text: $minutes).keyboardType(.numberPad).padding(12).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+                TextField(t("Seconds"), text: $seconds).keyboardType(.numberPad).padding(12).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+            }
+            TextField(t("Hand in your answer sheets"), text: $label).padding(12).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
+            BigButton(title: t("Start"), enabled: !deck.busy) { deck.startTimer(minutes: minutes, seconds: seconds, label: label) }
+        }
+    }
+}
+
+/// A running or paused countdown: it ticks here between the laptop's updates (its clock, less the difference from this
+/// phone's).
+struct DeckCountdownRunning: View {
+    @EnvironmentObject var deck: DeckModel
+    let timer: DeckTimer, serverTime: Double
+    @State private var skew: Double = 0
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            Text(text(now: context.date.timeIntervalSince1970 * 1000)).fontWeight(.bold).foregroundStyle(Brand.goldHi)
+        }.onAppear { skew = serverTime > 0 ? serverTime - Date().timeIntervalSince1970 * 1000 : 0 }
+        HStack {
+            Button(timer.remaining != nil ? t("Resume") : t("Pause")) { deck.pauseTimer(paused: timer.remaining != nil) }.buttonStyle(.bordered).disabled(deck.busy)
+            Button(t("Remove")) { deck.stopTimer() }.buttonStyle(.bordered).disabled(deck.busy)
+        }
+    }
+    private func text(now: Double) -> String {
+        let left = Int(((timer.remaining ?? (timer.endsAt - now - skew)) / 1000).rounded(.up))
+        let shown = max(0, left)
+        let clock = "\(shown / 60):" + String(format: "%02d", shown % 60)
+        return [timer.label.isEmpty ? t("Countdown on the TV") : timer.label, clock, timer.remaining != nil ? t("Paused") : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+struct DeckFastTrack: View {
+    @EnvironmentObject var deck: DeckModel
+    let teams: [DeckTeamRef]
+    @State private var team = ""
+    var body: some View {
+        Text(t("Fast Track")).fontWeight(.bold)
+        Text(t("A comeback, when the room has earned one: a team jumps into first place, or spins the Fast Track wheel for its prize.")).font(.footnote).foregroundStyle(Brand.muted)
+        DeckTeamPicker(teams: teams, chosen: $team)
+        HStack {
+            Button(t("Into first place")) { deck.fastTrack(team, first: true) }.buttonStyle(.bordered).disabled(deck.busy)
+            Button(t("Spin the Fast Track wheel")) { deck.fastTrack(team, first: false) }.buttonStyle(.bordered).disabled(deck.busy)
+        }
+    }
+}
+
+struct DeckOnTheFly: View {
+    @EnvironmentObject var deck: DeckModel
+    @State private var type = "choice"
+    @State private var options = 4
+    @State private var seconds = 30
+    @State private var points = 1
+    private static let types = [("choice", "Multiple choice"), ("letter", "Letter"), ("number", "Number"), ("text", "Typed answer")]
+    var body: some View {
+        Text(t("A question on the fly")).fontWeight(.bold)
+        Text(t("Read out a question that isn’t in the quiz; set its answer once answers close.")).font(.footnote).foregroundStyle(Brand.muted)
+        Picker(t("Answered with"), selection: $type) { ForEach(Array(Self.types.enumerated()), id: \.offset) { _, v in Text(t(v.1)).tag(v.0) } }.pickerStyle(.menu)
+        if type == "choice" { Stepper("\(t("Options")): \(options)", value: $options, in: 2...6) }
+        Stepper("\(t("Seconds")): \(seconds)", value: $seconds, in: 5...600, step: 5)
+        Stepper("\(t("Points")): \(points)", value: $points, in: 0...100)
+        BigButton(title: t("Ask it now"), enabled: !deck.busy) { deck.askOnTheFly(type: type, options: options, seconds: seconds, points: points) }
+    }
+}
+
+struct DeckRoom: View {
+    @EnvironmentObject var deck: DeckModel
+    let tools: DeckTools
+    private static let limits = [("round", "One per team each round"), ("night", "One per team each night"), ("any", "No limit"), ("off", "Off")]
+    var body: some View {
+        Text(t("The room")).fontWeight(.bold)
+        ForEach(Array(DeckTools.switchList.enumerated()), id: \.offset) { _, item in
+            Toggle(t(item.1), isOn: Binding(get: { tools.switches[item.0] == true }, set: { deck.setSwitch(item.0, $0) })).disabled(deck.busy)
+        }
+        Text(t("VAR Check (teams appeal their marking)")).foregroundStyle(Brand.muted)
+        Picker(t("VAR Check (teams appeal their marking)"), selection: Binding(get: { tools.varCheck }, set: { deck.setVarCheck($0) })) {
+            ForEach(Array(Self.limits.enumerated()), id: \.offset) { _, v in Text(t(v.1)).tag(v.0) }
+        }.pickerStyle(.menu)
     }
 }

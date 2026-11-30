@@ -22,6 +22,7 @@ import {fetchDriveQuiz} from './drive.js';
 import {createUpdates} from './updates.js';
 import {createSimulator, cleanOptions, fastSeconds} from './rehearsal.js';
 import {audioLength} from './audio-length.js';
+import {RELAY_ROUTES} from '../shared/relay-routes.js';
 import {numberPattern, QuizError, requireValue, types as questionTypes, validateQuestion, validateLibrary, answerValue, isCorrect, basePoints, rankNearest, autoMarked, speedBonusOf, soundSlots, audioPath, hostDriven, isBingo, bingoStages, stagePoints, bingoCard, musicCard, bingoLines, bingoNeeded, snakeGrid, shuffleTiles, mediaPattern, sheetPoints, spotifyTrack, cluePoints} from './model.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), web = path.join(root, 'web');
@@ -580,9 +581,10 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     run('UPDATE teams SET photo=NULL,photo_status=NULL WHERE id=?', team.id);
   }
   function publicScores() {
-    // With scores switched off, the board shows positions only. Settings are read once here, not once per team: every
-    // phone's refresh builds this board, so with a full room that was 250 database reads a refresh.
-    const s = settings(), shown = s.showScores, photos = s.teamPhotos;
+    // With scores switched off, the board shows positions only, until the quiz is finished: the final leaderboard always
+    // shows the points. Settings are read once here, not once per team: every phone's refresh builds this board, so
+    // with a full room that was 250 database reads a refresh.
+    const s = settings(), shown = s.showScores || s.ended, photos = s.teamPhotos;
     // After a closest-wins answer is revealed, the board shows what each team put until the next question.
     const q = latest(), put = q && revealedNow(q) && dataOf(q).type === 'nearest' ? new Map(rows('SELECT team,value FROM answers WHERE question=? AND submitted IS NOT NULL', q.id).map(a => [a.team, a.value])) : null;
     return s.leaderboardVisible && !secretRound() ? scores().map(({seen, connected, enabled, waiting, photo, photo_status, note, grp, table_no, rtt, rtt_at, ...t}) => ({...t, score: shown ? t.score : null, photo: photos && photo_status === 'approved' ? photo : null, ...grp && {group: grp}, ...put && {answer: put.get(t.id) ?? null}})) : [];
@@ -593,7 +595,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     const groups = new Map();
     for (const t of board) if (t.group) groups.set(t.group, [...groups.get(t.group) || [], t]);
     if (!groups.size) return null;
-    const shown = settings().showScores;
+    const shown = settings().showScores || settings().ended;
     return [...groups].map(([name, teams]) => ({name, teams: teams.length, average: Math.round(10 * teams.reduce((n, t) => n + (t.score ?? 0), 0) / teams.length) / 10}))
       .sort((a, b) => b.average - a.average || a.name.localeCompare(b.name)).map((g, i) => ({...g, rank: i + 1, average: shown ? g.average : null}));
   }
@@ -1058,9 +1060,10 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     const q = latest(), board = boardStep(), recap = {...recapState(), active: !!recapState(), available: !recapState() && !!recapOffer()};
     return {serverTime: now(), varChecks: varChecks(), decks: decks(), deskConnected: deskConnected(), deckCommand, deckAnswers: markingList(q),
       deskAway: awayNow(), nextStep: nextStep(board, recap), nextRound: nextRound(), rehearsal: rehearsalState(), settings: shownSettings(), sounds: soundPack(),
-      board, recap, back: backStep(), teams: scores(true).map(t => ({...t})), question: publicQuestion(q, true), answers: rows('SELECT * FROM answers WHERE question=?', q?.id || 0)};
+      board, recap, back: backStep(), teams: scores(true).map(t => ({...t})), question: publicQuestion(q, true), answers: rows('SELECT * FROM answers WHERE question=?', q?.id || 0),
+      // The phone's Tools: what the TV shows, the countdown and the saved wheels.
+      view: tvView(), timer: getMeta('timer', null), wheels: getMeta('wheels', [])};
   }
-  const RELAY_ROUTES = new Set(['send', 'close', 'reveal', 'next', 'back', 'mark', 'buzz', 'board', 'recap', 'pause', 'resume', 'deck-command', 'var', 'spotlight', 'settings', 'logout']);
   // A session for executing relay commands, created when the relay starts.
   let relaySessionKey = null;
   function ensureRelaySession() {

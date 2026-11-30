@@ -20,6 +20,7 @@ import {randomBytes, scryptSync, timingSafeEqual, createHash, createHmac} from '
 import {readFileSync, existsSync, statSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {RELAY_ROUTES} from '../shared/relay-routes.js';
 import {verifyClaim, keyId, validKey} from '../shared/claims.js';
 import {summarize, achievements} from '../shared/achievements.js';
 import {parseVenueList, checkQuizNights} from '../shared/venues.js';
@@ -135,9 +136,9 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
   relayCleanup.unref?.();
   const attempts = new Map();
   // Ten tries a minute per address (and per email for sign-in), then a pause.
-  function limit(name) {
+  function limit(name, most = 10) {
     const list = (attempts.get(name) || []).filter(t => now() - t < 60000);
-    check(list.length < 10, 'Too many attempts. Wait a minute and try again.', 429);
+    check(list.length < most, 'Too many attempts. Wait a minute and try again.', 429);
     list.push(now()); attempts.set(name, list);
   }
   const session = account => {const t = token(); run('INSERT INTO sessions VALUES(?,?,?)', sha(t), account, now() + SESSION_MS); return t;};
@@ -1206,9 +1207,9 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
       if (method === 'POST' && parts[0] === 'relay' && parts[1] && parts[2] === 'command' && parts.length === 3) {
         const {keyId: kid} = relayAuth();
         check(kid === parts[1], 'Token does not match this relay', 403);
-        const ALLOWED = ['send', 'close', 'reveal', 'next', 'back', 'mark', 'buzz', 'board', 'recap', 'pause', 'resume', 'deck-command', 'var', 'settings', 'logout'];
-        check(typeof input.route === 'string' && ALLOWED.includes(input.route), 'Unknown command');
-        limit('relay-cmd:' + kid);
+        check(typeof input.route === 'string' && RELAY_ROUTES.has(input.route), 'Unknown command');
+        // A quizmaster marking a full room taps a lot: 120 a minute (10 were a sign-in's limit, and stopped marking part-way).
+        limit('relay-cmd:' + kid, 120);
         const relay = relays.get(kid);
         check(relay?.state, "The laptop isn't relaying right now", 503);
         check(relay.commands.length < 10, 'Too many pending commands', 429);

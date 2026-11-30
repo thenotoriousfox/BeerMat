@@ -412,10 +412,78 @@ try {
   assert.equal((await host('state')).deckAnswers.rows.find(r => r.answer === 'Tracy Chapman, Fast Cars').points, 4, 'overruled from the phone, and closing keeps it');
   assert.equal(await deckPhone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the answers fit the phone');
   await deckPhone.locator('#teamAnswers').scrollIntoViewIfNeeded(); await shot(deckPhone, 'deck-marking');
+  // Once answers close, a team's answer goes on the TV from the phone, as from the desk.
+  await bears.locator('button:text-is("📺 Show on TV")').click();
+  await deckPhone.waitForFunction(() => /answer is on the TV/.test(document.getElementById('message').textContent));
+  assert.equal((await (await fetch(base + '/api/leaderboard')).json()).answerSpotlight?.answer, 'Tracy Chapman, Fast Cars', 'the team’s answer in the TV’s spotlight');
+  // A random number from the first number typed to the last, on the TV's wheel.
+  await deckPhone.click('#toolsPanel summary');
+  await deckPhone.fill('#wheelFrom', '5'); await deckPhone.fill('#wheelTo', '12'); await deckPhone.click('#numberWheel button');
+  await deckPhone.waitForFunction(() => /wheel is spinning on the TV: 5 to 12/.test(document.getElementById('message').textContent));
+  const wheel = (await host('state')).wheel;
+  assert.deepEqual([wheel.title, wheel.items], ['Random number', ['5', '6', '7', '8', '9', '10', '11', '12']]);
+  assert.ok(Number(wheel.items[wheel.result]) >= 5 && Number(wheel.items[wheel.result]) <= 12);
+  await deckPhone.fill('#wheelFrom', '1'); await deckPhone.fill('#wheelTo', '100'); await deckPhone.click('#numberWheel button');
+  await deckPhone.waitForFunction(() => /up to 60 numbers/.test(document.getElementById('message').textContent));
+  await deckPhone.locator('#numberWheel').scrollIntoViewIfNeeded(); await shot(deckPhone, 'deck-wheel');
+  await host('settings', {displayMode: 'auto'});
   await deckPhone.click('#controls button:text("Reveal answer")');
   await deckPhone.waitForFunction(() => document.getElementById('state').textContent === 'Answer: Artist: Tracy Chapman · Title: Fast Car', null, {timeout: 15000});
   assert.equal((await host('state')).question.revealed, true);
   await shot(deckPhone, 'deck');
+  // The desk's Tools and Teams, from the phone.
+  const said = text => deckPhone.waitForFunction(t => document.getElementById('message').textContent.includes(t), text);
+  await deckPhone.evaluate(() => {document.getElementById('toolsPanel').open = true;});
+  await deckPhone.selectOption('#tvView', 'blank'); await said('The TV changed');
+  assert.equal((await host('state')).settings.displayMode, 'blank'); await deckPhone.selectOption('#tvView', 'auto'); await said('The TV changed');
+  await deckPhone.fill('#timerMinutes', '0'); await deckPhone.fill('#timerSeconds', '45'); await deckPhone.fill('#timerLabel', 'Sheets in'); await deckPhone.click('#timerForm button');
+  await deckPhone.locator('#timerRunning').waitFor({state: 'visible'});
+  assert.deepEqual([(await host('state')).timer.seconds, (await host('state')).timer.label], [45, 'Sheets in']);
+  await deckPhone.click('#timerPause'); await said('Countdown paused'); assert.notEqual((await host('state')).timer.remaining, null);
+  await deckPhone.click('#timerStop'); await said('Countdown removed'); assert.equal((await host('state')).timer, null);
+  await deckPhone.fill('#wheelItems', 'Crisps\nNuts\nPork scratchings'); await deckPhone.click('#listWheel button'); await said('The wheel is spinning on the TV');
+  assert.deepEqual((await host('state')).wheel.items, ['Crisps', 'Nuts', 'Pork scratchings']);
+  await deckPhone.click('#teamWheel'); await deckPhone.waitForFunction(() => !document.getElementById('teamWheel').disabled);
+  assert.equal((await host('state')).wheel.title, 'Team wheel');
+  const switchBox = deckPhone.locator('#roomSwitches input[data-key=teamPhotos]');
+  assert.equal(await switchBox.isChecked(), true); await switchBox.click(); await said('Saved');
+  assert.equal((await host('state')).settings.teamPhotos, false); await switchBox.click(); await deckPhone.waitForFunction(() => document.querySelector('#roomSwitches input[data-key=teamPhotos]').checked);
+  await deckPhone.selectOption('#varCheckSetting', 'night'); await said('Saved'); assert.equal((await host('state')).settings.varCheck, 'night');
+  const cats = (await host('state')).teams.find(team => team.name === 'Cats');
+  await deckPhone.selectOption('#fastTeam', cats.id); await deckPhone.click('#fastFirst'); await said('Fast Track: into first place');
+  assert.equal((await host('state')).teams.find(team => team.rank === 1).name, 'Cats', 'Fast Track put Cats first');
+  // Score corrections and the waiting room, from Teams.
+  await deckPhone.click('#teamsPanel summary');
+  await deckPhone.selectOption('#adjustTeam', cats.id); await deckPhone.fill('#adjustPoints', '-2'); await deckPhone.fill('#adjustReason', 'Phone out at the bar'); await deckPhone.click('#adjustForm button');
+  await said('Cats: -2 points (Phone out at the bar)');
+  assert.ok((await host('state')).adjustments?.some?.(a => a.reason === 'Phone out at the bar') ?? true);
+  await host('settings', {waitingRoom: true});
+  await fetch(base + '/api/join', {method: 'POST', body: JSON.stringify({name: 'Latecomers'})});
+  await deckPhone.locator('#waitingList li', {hasText: 'Latecomers'}).waitFor({timeout: 15000});
+  assert.equal(await deckPhone.locator('#teamsAlert').textContent(), '1');
+  await deckPhone.click('#admitAll'); await said('Everyone waiting is in');
+  assert.equal((await host('state')).teams.find(team => team.name === 'Latecomers').waiting, 0);
+  await host('settings', {waitingRoom: false});
+  // A question on the fly: asked, closed, then its answer marks the teams.
+  await deckPhone.selectOption('#flyType', 'choice'); await deckPhone.fill('#flyOptions', '3'); await deckPhone.click('#flyForm button'); await said('Question on the fly: answers open');
+  const fly = (await host('state')).question;
+  assert.deepEqual([fly.onTheFly, fly.options], [true, ['A', 'B', 'C']]);
+  await fetch(base + '/api/answer', {method: 'POST', headers: {Authorization: 'Bearer ' + others[0]}, body: JSON.stringify({question: fly.id, value: 'B'})});
+  await deckPhone.click('#controls button:text("Close answers")'); await deckPhone.locator('#flyAnswer').waitFor({state: 'visible'});
+  await deckPhone.fill('#flyAnswerText', 'b'); await deckPhone.click('#flyAnswer button'); await said('Answer set: teams marked');
+  assert.equal((await host('state')).question.answer, 'B');
+  assert.ok((await host('state')).deckAnswers.rows.find(r => /^B\b/.test(r.answer)).points > 0, 'the team that put B scored');
+  // A BINGO call, checked from the phone.
+  await host('open', {text: 'Eyes down', type: 'bingo', seconds: 600, points: 2, mode: 'line'});
+  const bingoGame = (await host('state')).question.id;
+  await fetch(base + '/api/bingo', {method: 'POST', headers: {Authorization: 'Bearer ' + others[0]}, body: JSON.stringify({question: bingoGame})});
+  await deckPhone.locator('#roundControls button:text("✗ No")').waitFor({timeout: 15000});
+  assert.match(await deckPhone.locator('#roundControls').textContent(), /called BINGO \(Line\)/);
+  await deckPhone.click('#roundControls button:text("✗ No")'); await said('not a bingo');
+  assert.equal((await host('state')).question.bingo.shouts[0].status, 'wrong');
+  await host('close');
+  await deckPhone.locator('#toolsPanel').scrollIntoViewIfNeeded(); await shot(deckPhone, 'deck-tools');
+  assert.equal(await deckPhone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Tools fit the phone');
   await deckPhone.click('#leave');
   await deckPhone.locator('#codeForm').waitFor({state: 'visible'});
   log('Run the night in a phone’s browser: the desk’s code, then a question opened, a team’s answer overruled, closed and revealed');

@@ -9,6 +9,29 @@ data class DeckQuestion(
     val remaining: Long, val answer: String, val clips: Int, val audio: Boolean, val buzzing: String?,
     /** Wording only the desk shows until the reveal (hideText): the quizmaster reads it out. */
     val hideText: Boolean = false,
+    /** A question asked on the fly (the Tools), and how many options it has: its answer is set once answers close. */
+    val onTheFly: Boolean = false, val options: Int = 0,
+    /** Teams' BINGO calls waiting to be checked. */
+    val bingoCalls: List<DeckBingoCall> = emptyList(),
+)
+
+/** A team's BINGO call waiting for the quizmaster: its stage (line, two lines, full house). */
+data class DeckBingoCall(val id: Long, val name: String, val stage: String)
+
+/** A team as the Teams and Tools need it: to choose, let in, or approve its photo. */
+data class DeckTeamRef(val id: String, val name: String)
+
+/** A countdown on the TV: running to `endsAt` (the laptop's clock), or paused with `remaining` left. */
+data class DeckTimer(val seconds: Int, val label: String, val endsAt: Long, val remaining: Long?)
+
+/** A saved wheel (a list, random numbers or a rollover jackpot). */
+data class DeckWheel(val id: String, val name: String)
+
+/** The desk's Tools as the phone shows them: what the TV shows, the room's switches, the VAR Check limit, the
+ *  countdown and the saved wheels. */
+data class DeckTools(
+    val view: String = "auto", val varCheck: String = "round", val switches: Map<String, Boolean> = emptyMap(),
+    val timer: DeckTimer? = null, val wheels: List<DeckWheel> = emptyList(), val serverTime: Long = 0,
 )
 
 /** A round about to start and how it works, as the quizmaster wrote it. */
@@ -47,7 +70,12 @@ data class DeckState(
     val marking: DeckMarking? = null,
     /** The current question being shown on the TV during a secret round recap (server.js recapState). */
     val recap: DeckRecap? = null,
+    /** Teams in the room, teams in the waiting room, and photos waiting for approval. */
+    val inRoom: List<DeckTeamRef> = emptyList(), val waiting: List<DeckTeamRef> = emptyList(), val photos: List<DeckTeamRef> = emptyList(),
+    val tools: DeckTools = DeckTools(),
 ) {
+    /** A question on the fly, closed with no answer yet: its answer marks the teams. */
+    val flyNeedsAnswer get() = question.let { it != null && it.onTheFly && !it.open && !it.live && it.answer.isBlank() }
     val canNext get() = nextStep != null && question?.live != true
     val canSend get() = question.let { it != null && it.held && it.live }
     val canClose get() = question.let { it != null && (it.open || it.live) && !it.revealed }
@@ -56,6 +84,14 @@ data class DeckState(
     val canResume get() = question.let { it != null && it.paused && !it.held }
 
     companion object {
+        /** The room's switches, as the desk's Tools (ToolsPopup.qml). */
+        val SWITCHES = listOf(
+            "registrationOpen" to "Teams can join", "leaderboardVisible" to "Scores visible on the TV and phones", "showScores" to "Show points (not only positions)",
+            "scrambleKeypads" to "Scramble keypads (from the next question)", "waitingRoom" to "Waiting room: let teams in by hand", "teamPhotos" to "Team photos",
+            "bingoPhrases" to "Bingo calls on the TV", "bingoVoice" to "Spoken bingo caller", "bingoBoard" to "Bingo board on the TV",
+            "sendQuestion" to "Send Question: phones get each question when you send it", "fixedSix" to "Multiple choice: phones always show A–F",
+            "askTable" to "Teams give their table number when they join", "groupBoard" to "Team groups on the TV’s leaderboard", "slidesAuto" to "Play slides after each round")
+
         /** The answer to read, and its note after it (a first letter's whole answer: "S · Scoville"). */
         private fun answerText(o: JSONObject): String {
             val note = o.optString("answerNote").takeIf { !o.isNull("answerNote") }.orEmpty()
@@ -80,10 +116,18 @@ data class DeckState(
                     o.optBoolean("open"), o.optBoolean("live"), o.optBoolean("held"), o.optBoolean("paused"), o.optBoolean("revealed"), o.optBoolean("revealing"),
                     o.optLong("remaining"), answerText(o), o.optJSONArray("clips")?.length() ?: 0,
                     Regex("""\.(mp3|ogg|wav|mp4|webm)$""", RegexOption.IGNORE_CASE).containsMatchIn(media) || o.optJSONObject("clip")?.optString("spotify").orEmpty().isNotEmpty(),
-                    o.optJSONObject("buzz")?.optJSONObject("active")?.optString("name"), o.optBoolean("hideText"))
+                    o.optJSONObject("buzz")?.optJSONObject("active")?.optString("name"), o.optBoolean("hideText"),
+                    o.optBoolean("onTheFly"), o.optJSONArray("options")?.length() ?: 0,
+                    o.optJSONObject("bingo")?.optJSONArray("shouts")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+                        .filter { it.optString("status") == "pending" }.map { DeckBingoCall(it.optLong("id"), it.optString("name"), it.optString("stage")) })
             }
-            val teams = s.optJSONArray("teams")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
-                .filter { it.optBoolean("enabled", true) && !it.optBoolean("waiting") }
+            val everyone = s.optJSONArray("teams")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+                .filter { it.optBoolean("enabled", true) && it.optString("kind") != "device" }
+            // `waiting` is 0 or 1 from the database, or a boolean.
+            val waits = { t: JSONObject -> t.optBoolean("waiting") || t.optInt("waiting") == 1 }
+            val teams = everyone.filter { !waits(it) }
+            val ref = { t: JSONObject -> DeckTeamRef(t.optString("id"), t.optString("name")) }
+            val settings = s.optJSONObject("settings") ?: JSONObject()
             val back = s.optJSONObject("back")
             return DeckState(
                 title = s.optJSONObject("settings")?.optString("title").orEmpty().ifBlank { "BeerMat" },
@@ -106,6 +150,18 @@ data class DeckState(
                                 it.optBoolean("answered", true), it.optBoolean("byHand"))
                         })
                 }?.takeIf { it.question == q?.id },
+                inRoom = teams.map(ref).sortedBy { it.name.lowercase() },
+                waiting = everyone.filter(waits).map(ref),
+                photos = everyone.filter { it.optString("photo").isNotBlank() && !it.isNull("photo") && it.optString("photo_status") == "pending" }.map(ref),
+                tools = DeckTools(
+                    view = settings.optString("displayMode", "auto").ifBlank { "auto" }, varCheck = settings.optString("varCheck", "round").ifBlank { "round" },
+                    switches = SWITCHES.associate { (key, _) -> key to settings.optBoolean(key) },
+                    timer = s.optJSONObject("timer")?.let { t -> DeckTimer(t.optInt("seconds"), t.optString("label"), t.optLong("endsAt"), if (t.isNull("remaining")) null else t.optLong("remaining")) },
+                    wheels = s.optJSONArray("wheels")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty().map { w ->
+                        DeckWheel(w.optString("id"), if (w.optString("kind") == "rollover") "${w.optString("name")} · ${w.optString("prize")}${w.opt("amount") ?: ""}" else w.optString("name"))
+                    },
+                    serverTime = s.optLong("serverTime"),
+                ),
                 recap = s.optJSONObject("recap")?.takeIf { it.optBoolean("active") }?.let { r ->
                     r.optJSONObject("question")?.let { rq ->
                         DeckRecap(r.optString("round"), r.optInt("shown") + 1, r.optInt("count"),

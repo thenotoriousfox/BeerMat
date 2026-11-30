@@ -10,6 +10,46 @@ public struct DeckQuestion: Equatable {
     public let remaining: Double, answer: String, clips: Int, audio: Bool, buzzing: String?
     /// Wording only the desk shows until the reveal (hideText): the quizmaster reads it out.
     public var hideText = false
+    /// A question asked on the fly (the Tools): its answer is set once answers close.
+    public var onTheFly = false
+    /// Teams' BINGO calls waiting to be checked.
+    public var bingoCalls: [DeckBingoCall] = []
+}
+
+/// A team's BINGO call waiting for the quizmaster: its stage (line, two lines, full house).
+public struct DeckBingoCall: Equatable, Identifiable {
+    public let id: Int, name: String, stage: String
+}
+
+/// A team as the Teams and Tools need it: to choose, let in, or approve its photo.
+public struct DeckTeamRef: Equatable, Identifiable, Hashable {
+    public let id: String, name: String
+}
+
+/// A countdown on the TV: running to `endsAt` (the laptop's clock), or paused with `remaining` left.
+public struct DeckTimer: Equatable {
+    public let seconds: Int, label: String, endsAt: Double, remaining: Double?
+}
+
+/// A saved wheel (a list, random numbers or a rollover jackpot).
+public struct DeckWheel: Equatable, Identifiable {
+    public let id: String, name: String
+}
+
+/// The desk's Tools as the phone shows them: what the TV shows, the room's switches, the VAR Check limit, the countdown
+/// and the saved wheels.
+public struct DeckTools: Equatable {
+    public var view = "auto", varCheck = "round", switches: [String: Bool] = [:]
+    public var timer: DeckTimer?, wheels: [DeckWheel] = [], serverTime: Double = 0
+    public init() {}
+    /// The room's switches, as the desk's Tools (ToolsPopup.qml).
+    public static let switchList: [(String, String)] = [
+        ("registrationOpen", "Teams can join"), ("leaderboardVisible", "Scores visible on the TV and phones"), ("showScores", "Show points (not only positions)"),
+        ("scrambleKeypads", "Scramble keypads (from the next question)"), ("waitingRoom", "Waiting room: let teams in by hand"), ("teamPhotos", "Team photos"),
+        ("bingoPhrases", "Bingo calls on the TV"), ("bingoVoice", "Spoken bingo caller"), ("bingoBoard", "Bingo board on the TV"),
+        ("sendQuestion", "Send Question: phones get each question when you send it"), ("fixedSix", "Multiple choice: phones always show A–F"),
+        ("askTable", "Teams give their table number when they join"), ("groupBoard", "Team groups on the TV’s leaderboard"), ("slidesAuto", "Play slides after each round")]
+    public static func == (a: DeckTools, b: DeckTools) -> Bool { a.view == b.view && a.varCheck == b.varCheck && a.switches == b.switches && a.timer == b.timer && a.wheels == b.wheels }
 }
 
 public struct DeckTeam: Equatable {
@@ -58,6 +98,11 @@ public struct DeckState: Equatable {
     public var marking: DeckMarking?
     /// The current question being shown on the TV during a secret round recap (server.js recapState).
     public var recap: DeckRecap?
+    /// Teams in the room, teams in the waiting room, and photos waiting for approval.
+    public var inRoom: [DeckTeamRef] = [], waiting: [DeckTeamRef] = [], photos: [DeckTeamRef] = []
+    public var tools = DeckTools()
+    /// A question on the fly, closed with no answer yet: its answer marks the teams.
+    public var flyNeedsAnswer: Bool { question.map { $0.onTheFly && !$0.open && !$0.live && $0.answer.isEmpty } ?? false }
 
     public var canNext: Bool { nextStep != nil && question?.live != true }
     public var canSend: Bool { question.map { $0.held && $0.live } ?? false }
@@ -84,9 +129,14 @@ public struct DeckState: Equatable {
                                 audio: [".mp3", ".ogg", ".wav", ".mp4", ".webm"].contains { media.lowercased().hasSuffix($0) } || !((o["clip"] as? [String: Any])?.str("spotify") ?? "").isEmpty,
                                 buzzing: ((o["buzz"] as? [String: Any])?["active"] as? [String: Any])?.str("name"))
             q.hideText = o.bool("hideText")
+            q.onTheFly = o.bool("onTheFly")
+            q.bingoCalls = (((o["bingo"] as? [String: Any])?["shouts"] as? [[String: Any]]) ?? []).filter { $0.str("status") == "pending" }
+                .map { DeckBingoCall(id: $0.int("id"), name: $0.str("name"), stage: $0.str("stage")) }
             return q
         }
-        let teams = (s["teams"] as? [[String: Any]] ?? []).filter { $0.bool("enabled", true) && !$0.bool("waiting") }
+        let everyone = (s["teams"] as? [[String: Any]] ?? []).filter { $0.bool("enabled", true) && $0.str("kind") != "device" }
+        let ref = { (t: [String: Any]) in DeckTeamRef(id: t.str("id"), name: t.str("name")) }
+        let teams = everyone.filter { !$0.bool("waiting") }
             .map { DeckTeam(name: $0.str("name"), score: $0.num("score") ?? 0, rank: $0.int("rank"), connected: $0.bool("connected")) }
             .sorted { ($0.rank > 0 ? $0.rank : 999, $0.name.lowercased()) < ($1.rank > 0 ? $1.rank : 999, $1.name.lowercased()) }
         let back = s["back"] as? [String: Any], rehearsal = (s["rehearsal"] as? [String: Any])?["options"] as? [String: Any]
@@ -109,6 +159,19 @@ public struct DeckState: Equatable {
             return DeckRecap(round: r.str("round"), n: r.int("shown") + 1, count: r.int("count"),
                              text: rq.str("text"), answer: answerText(rq))
         }
+        state.inRoom = everyone.filter { !$0.bool("waiting") }.map(ref).sorted { $0.name.lowercased() < $1.name.lowercased() }
+        state.waiting = everyone.filter { $0.bool("waiting") }.map(ref)
+        state.photos = everyone.filter { !$0.str("photo").isEmpty && $0.str("photo_status") == "pending" }.map(ref)
+        let settings = s["settings"] as? [String: Any] ?? [:]
+        var tools = DeckTools()
+        tools.view = settings.str("displayMode", "auto"); tools.varCheck = settings.str("varCheck", "round")
+        tools.switches = Dictionary(uniqueKeysWithValues: DeckTools.switchList.map { ($0.0, settings.bool($0.0)) })
+        tools.timer = (s["timer"] as? [String: Any]).map { DeckTimer(seconds: $0.int("seconds"), label: $0.str("label"), endsAt: $0.num("endsAt") ?? 0, remaining: $0.num("remaining")) }
+        tools.wheels = (s["wheels"] as? [[String: Any]] ?? []).map { w in
+            DeckWheel(id: w.str("id"), name: w.str("kind") == "rollover" ? "\(w.str("name")) · \(w.str("prize"))\(w.num("amount").map { String(Int($0)) } ?? "")" : w.str("name"))
+        }
+        tools.serverTime = s.num("serverTime") ?? 0
+        state.tools = tools
         return state
     }
 }
