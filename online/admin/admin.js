@@ -11,9 +11,12 @@ const date = t => new Date(t).toLocaleDateString(undefined, {day: 'numeric', mon
 const ago = t => {const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 120 ? `${m} minutes ago` : m < 2880 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`;};
 
 let token = sessionStorage.getItem('beermat-admin') || '', venues = [], editing = null;
+// The toast is a popover: shown again each time, it goes on top of the browser's top layer, above an open modal dialog
+// (a venue's), which would otherwise hide it whatever its z-index.
 function toast(text, error = false) {
-  $('toast').textContent = text; $('toast').classList.toggle('error', error); $('toast').hidden = false;
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => {$('toast').hidden = true;}, error ? 6000 : 3000);
+  const t = $('toast'), hide = () => {t.hidden = true; if (t.matches(':popover-open')) t.hidePopover();};
+  t.textContent = text; t.classList.toggle('error', error); hide(); t.hidden = false; t.showPopover();
+  clearTimeout(toast.timer); toast.timer = setTimeout(hide, error ? 6000 : 3000);
 }
 async function api(method, route, body) {
   const res = await fetch(route, {method, headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})}, ...(body === undefined ? {} : {body: JSON.stringify(body)})});
