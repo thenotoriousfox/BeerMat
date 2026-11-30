@@ -1085,7 +1085,7 @@ Item {
             Timer {
                 id: varDecision; interval: 3000
                 property var check: null
-                onTriggered: { const v = check; if (v) spotlight.show({kind: v.status === "overturned" ? root.t("OVERTURNED") : root.t("DECISION STANDS"), names: v.team, photos: [], initials: ["📺"],
+                onTriggered: { const v = check; if (v) spotlight.show({kind: v.status === "overturned" ? root.t("OVERTURNED") : root.t("DECISION STANDS"), names: v.team, photos: v.photo ? [v.photo] : [], initials: ["📺"],
                                                                      detail: v.status === "overturned" ? root.t("+{n} points", {n: v.points}) : root.t("No change to the score")}, 5000) }
             }
             opacity: shown ? 1 : 0; visible: opacity > 0
@@ -1115,7 +1115,8 @@ Item {
                         const top = root.teams.filter(t => t.rank === 1).slice(0, 4)
                         spotlight.shownFor = null
                         if (top.length) spotlight.show({kind: top.length > 1 ? root.t("TIED FOR FIRST") : root.t("IN FIRST PLACE"), names: top.map(t => t.name).join(" & "),
-                                                        photos: top.filter(t => t.photo).map(t => t.photo), initials: top.map(t => t.name.charAt(0).toUpperCase()),
+                                                        // Each leader a disc: its photo, or its initial (a leader without a photo was left out).
+                                                        photos: top.some(t => t.photo) ? top.map(t => t.photo || t.name.charAt(0).toUpperCase()) : [], initials: top.map(t => t.name.charAt(0).toUpperCase()),
                                                         detail: top[0].score === null ? "" : root.t("{n} points", {n: top[0].score})}, 5000 + (top.length - 1) * 2500)
                     }
                     spotlight.boardDone = done || (spotlight.boardDone === "" ? "-" : spotlight.boardDone)
@@ -1139,7 +1140,7 @@ Item {
                         spotlight.varSeen = v.id
                         if (fresh) {
                             spotlight.shownFor = null
-                            spotlight.show({kind: root.t("📺 VAR CHECK"), names: v.team, photos: [], initials: ["📺"], detail: root.t("Checking the replay…")}, 3500)
+                            spotlight.show({kind: root.t("📺 VAR CHECK"), names: v.team, photos: v.photo ? [v.photo] : [], initials: ["📺"], detail: root.t("Checking the replay…")}, 3500)
                             varDecision.check = v; varDecision.restart()
                         }
                     }
@@ -1188,30 +1189,25 @@ Item {
                             id: disc
                             objectName: "spotlightDisc"
                             required property string modelData
+                            required property int index
                             readonly property bool isPhoto: /^(\/|https?:)/.test(modelData)
                             // Big: the team's moment (one photo most of the screen's height; joint leaders share the width).
                             readonly property int size: spotColumn.discSize
                             width: size; height: size; radius: size / 2; color: root.pal.violet; border.color: root.pal.gold; border.width: 10
-                            // The photo is cut to a circle inside the ring (clip only cuts to the square: its corners covered the
-                            // ring), filled from its middle. A Canvas, not a shader: it draws with software rendering too.
-                            // Its size, for the crop (not drawn itself).
-                            Image { id: discPhoto; visible: false; source: disc.isPhoto ? root.serverUrl + disc.modelData : ""; onStatusChanged: discCircle.requestPaint() }
-                            Canvas {
-                                id: discCircle
-                                anchors.fill: parent; anchors.margins: disc.border.width; visible: disc.isPhoto; antialiasing: true
-                                property string url: discPhoto.source.toString()
-                                onUrlChanged: if (url) loadImage(url)
-                                onImageLoaded: requestPaint()
-                                onPaint: {
-                                    const ctx = getContext("2d"), w = discPhoto.sourceSize.width, h = discPhoto.sourceSize.height
-                                    ctx.reset()
-                                    if (!url || !isImageLoaded(url) || !w || !h) return
-                                    const side = Math.min(w, h)
-                                    ctx.beginPath(); ctx.arc(width / 2, height / 2, width / 2, 0, 2 * Math.PI); ctx.closePath(); ctx.clip()
-                                    ctx.drawImage(url, (w - side) / 2, (h - side) / 2, side, side, 0, 0, width, height)
-                                }
+                            // The photo cut to a circle inside the ring, made by the desk (roundphoto.py) and drawn as a plain
+                            // Image: a Canvas doing it stayed an empty disc on the venue's Windows laptop. Until it's here, or
+                            // if it can't be had, the team's initial.
+                            Image {
+                                id: discPhoto; objectName: "spotlightPhoto"
+                                anchors.fill: parent; anchors.margins: disc.border.width
+                                asynchronous: true; smooth: true; cache: false
+                                sourceSize: Qt.size(Math.round(width), Math.round(height))
+                                source: disc.isPhoto && width > 0 ? "image://roundphoto/" + encodeURIComponent(root.serverUrl + disc.modelData) : ""
+                                visible: disc.isPhoto && status === Image.Ready
                             }
-                            Text { objectName: "spotlightInitial"; anchors.centerIn: parent; visible: !disc.isPhoto; text: disc.modelData; color: root.pal.text; font.family: Theme.display; font.pixelSize: disc.size * 0.55; font.weight: Font.Bold }
+                            Text { objectName: "spotlightInitial"; anchors.centerIn: parent; visible: !discPhoto.visible
+                                   text: disc.isPhoto ? ((spotlight.shown && spotlight.shown.initials[disc.index]) || "") : disc.modelData
+                                   color: root.pal.text; font.family: Theme.display; font.pixelSize: disc.size * 0.55; font.weight: Font.Bold }
                         }
                     }
                 }

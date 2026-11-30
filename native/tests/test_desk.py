@@ -24,7 +24,7 @@ from PySide6.QtGui import QFontDatabase, QGuiApplication           # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine                    # noqa: E402
 from PySide6.QtQuickControls2 import QQuickStyle                   # noqa: E402
 
-from beermat_desk import gradients, svgmotion                               # noqa: E402
+from beermat_desk import gradients, roundphoto, svgmotion                               # noqa: E402
 from beermat_desk.desk import Desk                                 # noqa: E402
 from beermat_desk.screens import Screens                           # noqa: E402
 from beermat_desk.server import ROOT                               # noqa: E402
@@ -70,6 +70,7 @@ class DeskCase(unittest.TestCase):
         self.engine = QQmlApplicationEngine()
         gradients.install(self.engine)
         svgmotion.install(self.engine)
+        roundphoto.install(self.engine)
         self.screens = Screens()
         self.engine.rootContext().setContextProperty('desk', self.desk)
         self.engine.rootContext().setContextProperty('screens', self.screens)

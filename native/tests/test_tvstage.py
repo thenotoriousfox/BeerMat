@@ -19,7 +19,7 @@ from PySide6.QtQuick import QQuickWindow                                        
 # thread holds it waiting for the loader, and the tests hang.
 from PySide6 import QtMultimedia                                                      # noqa: E402,F401
 
-from beermat_desk import gradients, looks, svgmotion                                            # noqa: E402
+from beermat_desk import gradients, looks, roundphoto, svgmotion                                            # noqa: E402
 from beermat_desk.server import ROOT                                                   # noqa: E402
 
 app = QGuiApplication.instance() or QGuiApplication(sys.argv)
@@ -150,6 +150,7 @@ class TvStageTest(unittest.TestCase):
         cls.engine = QQmlApplicationEngine()
         gradients.install(cls.engine)
         svgmotion.install(cls.engine)
+        roundphoto.install(cls.engine)
         cls.desk = FakeDesk()
         cls.engine.rootContext().setContextProperty('desk', cls.desk)
         cls.engine.rootContext().setContextProperty('brand', QUrl.fromLocalFile(str(ROOT / 'brand') + '/'))
@@ -444,6 +445,71 @@ class TvStageTest(unittest.TestCase):
         finally:
             self.stage.setProperty('serverUrl', '')
             self.stage.findChild(QObject, 'spotlight').setProperty('shown', None)
+
+    def test_a_team_photo_shows_in_every_spotlight(self):
+        # A photo already shown once comes from Qt's cache: the next spotlight with it must still draw it (tonight's quiz:
+        # a team's photo was missing from some spotlights). Joint leaders each get a disc, a photo or an initial.
+        import tempfile
+        from PySide6.QtGui import QImage, QColor
+        folder = tempfile.mkdtemp()
+        photo = QImage(800, 600, QImage.Format_RGB32); photo.fill(QColor('#ff0000')); photo.save(folder + '/red.jpg')
+        # Over HTTP, as the TV loads photos from the quiz server.
+        import functools, http.server, threading
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *args): pass
+        handler = functools.partial(Quiet, directory=folder)
+        httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        self.stage.setProperty('serverUrl', f'http://127.0.0.1:{httpd.server_address[1]}')
+        spotlight = self.stage.findChild(QObject, 'spotlight')
+        def discs():
+            for _ in range(60):
+                app.processEvents(); time.sleep(0.02)
+            return [o for o in items(self.stage) if o.objectName() == 'spotlightDisc' and o.isVisible()]
+        def red_in(disc):
+            frame, size = self.window.grabWindow(), disc.property('width')
+            point = disc.mapToItem(None, size / 2, size / 2)
+            c = frame.pixelColor(int(point.x()), int(point.y()))
+            return c.red() > 200 and c.green() < 60 and c.blue() < 60
+        try:
+            now = time.time() * 1000
+            # Ids no other test uses: the TV shows each moment once.
+            for n, moment in enumerate([{'answerSpotlight': {'id': 902, 'question': 1, 'team': 't', 'name': 'Owls', 'photo': '/red.jpg', 'answer': 'Paris', 'at': now}},
+                                        {'fastTrack': {'id': 907, 'name': 'Owls', 'photo': '/red.jpg', 'points': 6, 'at': now}},
+                                        {'answerSpotlight': {'id': 903, 'question': 1, 'team': 't', 'name': 'Owls', 'photo': '/red.jpg', 'answer': 'Rome', 'at': now}}]):
+                self.show(state(q=question(), **moment))
+                shown = discs()
+                self.assertEqual(len(shown), 1, f'spotlight {n + 1}')
+                self.assertTrue(red_in(shown[0]), f'the team\'s photo in spotlight {n + 1}, not an empty disc')
+                spotlight.setProperty('shown', None)
+            # A photo that can't be had (gone from the laptop): the team's initial, never an empty disc.
+            self.show(state(q=question(), answerSpotlight={'id': 904, 'question': 1, 'team': 't', 'name': 'Owls', 'photo': '/gone.jpg', 'answer': 'Oslo', 'at': now}))
+            shown = discs()
+            initial = next(o for o in items(shown[0]) if o.objectName() == 'spotlightInitial')
+            self.assertEqual([initial.property('visible'), initial.property('text')], [True, 'O'], 'the initial when the photo can\'t be loaded')
+            spotlight.setProperty('shown', None)
+            # The fastest team at the reveal of a picture question, plain and revealed under tiles or a blur (tonight's quiz:
+            # a picture reveal's fastest team had no photo).
+            pic = QImage(640, 480, QImage.Format_RGB32); pic.fill(QColor('#00ff00')); pic.save(folder + '/pic.png')
+            for reveal in ('', 'tiles', 'blur'):
+                first = {'kind': 'fastest', 'name': 'Owls', 'ms': 2100, 'photo': '/red.jpg', 'sound': 1}
+                q = question(type='picture', media='/pic.png', reveal=reveal, revealSeconds=0, answer='Big Ben', options=[])
+                self.show(state(q=q))
+                self.show(state(q={**q, 'open': False, 'live': False, 'revealed': True, 'first': first}))
+                shown = discs()
+                self.assertEqual(len(shown), 1, f'picture {reveal or "plain"}: the fastest team in the spotlight')
+                self.assertTrue(red_in(shown[0]), f'picture {reveal or "plain"}: the fastest team\'s photo, not an empty disc')
+                spotlight.setProperty('shown', None)
+            teams = [{'name': 'Bears', 'rank': 1, 'score': 12, 'photo': '/red.jpg'}, {'name': 'Owls', 'rank': 1, 'score': 12}, {'name': 'Cats', 'rank': 3, 'score': 2}]
+            self.show(state('leaderboard', teams=teams, reveal={'question': 78, 'shown': 1, 'rest': 1, 'leader': False, 'done': False, 'hidden': ['Bears', 'Owls']}))
+            self.show(state('leaderboard', teams=teams, reveal={'question': 78, 'shown': 2, 'rest': 1, 'leader': True, 'done': True, 'hidden': []}))
+            shown = discs()
+            self.assertEqual(len(shown), 2, 'both joint leaders, the one without a photo too')
+            self.assertEqual(sorted(red_in(d) for d in shown), [False, True], 'one photo, one initial')
+        finally:
+            self.stage.setProperty('serverUrl', '')
+            spotlight.setProperty('shown', None)
 
     def test_joint_leaders_names_stay_on_the_screen(self):
         teams = [{'name': n, 'rank': 1, 'score': 6} for n in ['Agatha Quiztie', 'Les Quizerables', 'Tequila Mockingbird']] + [{'name': 'Owls', 'rank': 4, 'score': 2}]

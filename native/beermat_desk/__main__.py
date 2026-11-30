@@ -26,7 +26,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 
 from .desk import Desk
-from . import gradients, svgmotion
+from . import gradients, roundphoto, svgmotion
 from .keystore import load_key
 from .screens import Screens
 from .server import ROOT
@@ -110,6 +110,7 @@ def tv_screen(app, data_dir, log, windows, switch):
     engine = QQmlApplicationEngine()
     gradients.install(engine)
     svgmotion.install(engine)
+    roundphoto.install(engine)
     for name, value in (('desk', screen), ('tvScreen', screen), ('brand', QUrl.fromLocalFile(str(ROOT / 'brand') + '/'))):
         engine.rootContext().setContextProperty(name, value)
     engine.addImportPath(str(HERE / 'qml'))
@@ -190,6 +191,7 @@ def main(argv=None):
     engine = QQmlApplicationEngine()
     gradients.install(engine)
     svgmotion.install(engine)
+    roundphoto.install(engine)
     screens = Screens(app)
     engine.rootContext().setContextProperty('desk', desk)
     engine.rootContext().setContextProperty('screens', screens)

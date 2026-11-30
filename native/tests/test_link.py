@@ -20,7 +20,7 @@ from PySide6.QtCore import QObject, QSettings, QUrl                        # noq
 from PySide6.QtQml import QQmlApplicationEngine                            # noqa: E402
 
 from test_desk import DeskCase, HERE, ROOT, app, wait                               # noqa: E402
-from beermat_desk import gradients, svgmotion                              # noqa: E402
+from beermat_desk import gradients, roundphoto, svgmotion                              # noqa: E402
 from beermat_desk.tvscreen import TvScreen                                 # noqa: E402
 
 
@@ -134,6 +134,7 @@ class TvSignInTest(LinkCase):
         engine = QQmlApplicationEngine()
         gradients.install(engine)
         svgmotion.install(engine)
+        roundphoto.install(engine)
         for name, value in (('desk', screen), ('tvScreen', screen), ('brand', QUrl.fromLocalFile(str(ROOT / 'brand') + '/'))):
             engine.rootContext().setContextProperty(name, value)
         engine.addImportPath(str(HERE / 'qml'))

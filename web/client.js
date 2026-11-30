@@ -626,7 +626,7 @@ function renderVarCheck(v) {
   const first = varSeen === null; varSeen = v.id; if (first && Date.now() + offset - v.decided > 3000) return;
   const box = $('firstPlace'); box.dataset.question = 'var';
   $('firstKind').textContent = t('📺 VAR CHECK'); $('firstName').textContent = v.team;
-  $('firstPhoto').replaceChildren(element('span', '📺', 'avatar first-initial'));
+  $('firstPhoto').replaceChildren(v.photo ? avatar(v.photo) : element('span', '📺', 'avatar first-initial'));
   $('firstDetail').textContent = t('Checking the replay…');
   box.hidden = false; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
   playSound('reveal'); clearTimeout(firstTimer); clearTimeout(varTimer);
