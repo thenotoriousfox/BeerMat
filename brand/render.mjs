@@ -40,6 +40,11 @@ const splashes = [['drawable/splash.png', 480, 320], ...Object.entries({mdpi: [3
   .flatMap(([d, [w, h]]) => [[`drawable-port-${d}/splash.png`, w, h], [`drawable-land-${d}/splash.png`, h, w]])];
 for (const [file, w, h] of splashes) if (existsSync(path.join(android, file))) await make(path.join(android, file), w, h, 'logo-stacked.svg', {bg: night, scale: w < h ? 0.7 : 0.45});
 for (const file of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) await make(path.join(ios, 'Splash.imageset', file), 2732, 2732, 'logo-stacked.svg', {bg: night, scale: 0.4});
+// BeerMat Online's /connect page saved to a phone's home screen (online/pages/connect.webmanifest): square, full
+// bleed (iOS rounds it; Android crops a maskable icon to its own shape), flattened below (iOS shows transparency black).
+for (const size of [180, 192, 512]) await make(brand(`app-icon-${size}.png`), size, size, 'icon.svg');
+// Android's maskable icon: the adaptive icon's foreground (drawn for that crop) on the icon's own gradient.
+await make(brand('app-icon-maskable-512.png'), 512, 512, 'icon-foreground.svg', {bg: 'radial-gradient(70% 70% at 50% 45%, #2a1458, #140b2e)'});
 // iPhone: one 1024 icon, square (iOS rounds it), flattened below.
 await make(path.join(ios, 'AppIcon.appiconset/AppIcon-512@2x.png'), 1024, 1024, 'icon.svg');
 await browser.close();
@@ -49,6 +54,7 @@ execFileSync('python3', ['-c', `
 from PIL import Image
 icon = '${path.join(ios, 'AppIcon.appiconset/AppIcon-512@2x.png')}'
 Image.open(icon).convert('RGB').save(icon)
+for name in ('180', '192', '512', 'maskable-512'): Image.open('${brand('app-icon-')}' + name + '.png').convert('RGB').save('${brand('app-icon-')}' + name + '.png')
 for f in ${JSON.stringify(splashes.map(([f]) => path.join(android, f)).concat(['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png'].map(f => path.join(ios, 'Splash.imageset', f))))}:
     try: Image.open(f).convert('RGB').save(f)
     except FileNotFoundError: pass

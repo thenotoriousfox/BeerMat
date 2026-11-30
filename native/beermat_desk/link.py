@@ -49,6 +49,7 @@ class DeskLink(QObject):
         self._remote = {}           # running that laptop's quiz: {name, title, base}
         self._own = None            # this laptop's own server and session, to go back to
         self._away = {}             # this laptop's desk is on another device: {name, since}
+        self._signed_out = {}       # BeerMat Online signed this laptop out: {at, email}
         self._busy = False
         self._lost = False
         self._down = False
@@ -70,12 +71,23 @@ class DeskLink(QObject):
     def away(self):
         return self._away
 
+    @Property('QVariantMap', notify=changed)
+    def signedOut(self):
+        """BeerMat Online signed this laptop out ({at, email}), until it signs in again."""
+        return self._signed_out
+
     @Property(bool, notify=changed)
     def busy(self):
         return self._busy
 
     def follow(self, state):
         """Each fresh desk state: the link's other laptops, and whether this laptop's desk is elsewhere."""
+        signed_out = (state.get('link') or {}).get('signedOut') or {}
+        if signed_out != self._signed_out:
+            self._signed_out = signed_out
+            self.changed.emit()
+            if signed_out:
+                self.desk.toast.emit('BeerMat Online signed this laptop out. Sign in again in Venue & network → BeerMat Online.', True)
         away = state.get('deskAway') or {}
         if away != self._away:
             self._away = away

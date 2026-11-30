@@ -1562,6 +1562,8 @@ async function refresh() {
     const s = await request('state'); if (busy) return; if (!library) await loadLibrary(); if (!panelsLoaded) {panelsLoaded = true; loadSpotify(); loadLaptop(); loadNetwork(); loadHistory();}
     $('login').hidden = true; $('panel').hidden = false; $('connection').textContent = '● Server connected';
     // Another BeerMat desk on the account is running this laptop's quiz (server.js deskAway).
+    // BeerMat Online signed this laptop out (server.js onlineSignedOut): said until it signs in again.
+    $('signedOut').hidden = !s.link?.signedOut;
     $('deskAway').hidden = !s.deskAway; if (s.deskAway) $('deskAwayText').textContent = `The desk is on ${s.deskAway.name}.`; const wasEnded = state?.settings.ended; renderState(s); renderNetwork(); if (panelsLoaded && s.settings.ended && !wasEnded) loadHistory(); else renderHistory();
     if (tab === 'live') await loadReview();
   } catch (e) {

@@ -80,29 +80,32 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** One of the account’s laptops: its address on this network if it answers, else its quizmaster link; when neither
-     *  works, relay through BeerMat Online. Signed in with a ticket (direct) or the relay token (relayed). */
+    /** One of the account’s laptops: its address on this network if it answers, else relayed through BeerMat Online,
+     *  else its quizmaster link last (a tunnel can fail where the relay works). Signed in with a ticket (direct) or the
+     *  relay token (relayed). */
     fun open(laptop: JSONObject) = work {
         _ui.update { it.copy(laptops = emptyList()) }
         val addresses = laptop.optJSONArray("addresses")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
-        val base = TvFinder.find(addresses) { b -> runCatching { QuizServer(b).deckHello().optString("title", "BeerMat") }.getOrNull() }?.first
-            ?: laptop.optString("link").takeIf { it.startsWith("https://") }
-        if (base != null) {
-            val s = QuizServer(base)
-            server = s; relay = null
-            _ui.update { it.copy(address = s.base, title = laptop.optString("title", "BeerMat")) }
-            signedIn(s.deckLogin(name, ticket = online.deckTicket(laptop.getString("venueKey"))))
-        } else {
-            // Relay through BeerMat Online when the laptop isn’t directly reachable.
-            val venueKey = laptop.getString("venueKey")
-            val r = online.relayConnect(venueKey)
-            val rs = RelayServer(online.baseUrl, r.getString("keyId"), r.getString("token"))
-            relay = rs; server = null
-            _ui.update { it.copy(address = online.baseUrl, title = laptop.optString("title", "BeerMat")) }
-            // No deckLogin needed — the relay token is the auth.
-            key = rs.token
-            run()
+        val venueKey = laptop.getString("venueKey")
+        val lan = TvFinder.find(addresses) { b -> runCatching { QuizServer(b).deckHello().optString("title", "BeerMat") }.getOrNull() }?.first
+        if (lan != null) return@work direct(laptop, lan)
+        val r = try { online.relayConnect(venueKey) } catch (e: Exception) {
+            val link = laptop.optString("link").takeIf { it.startsWith("https://") } ?: throw e
+            return@work direct(laptop, link)
         }
+        val rs = RelayServer(online.baseUrl, r.getString("keyId"), r.getString("token"))
+        relay = rs; server = null
+        _ui.update { it.copy(address = online.baseUrl, title = laptop.optString("title", "BeerMat")) }
+        // No deckLogin needed — the relay token is the auth.
+        key = rs.token
+        run()
+    }
+
+    private suspend fun direct(laptop: JSONObject, base: String) {
+        val s = QuizServer(base)
+        server = s; relay = null
+        _ui.update { it.copy(address = s.base, title = laptop.optString("title", "BeerMat")) }
+        signedIn(s.deckLogin(name, ticket = online.deckTicket(laptop.getString("venueKey"))))
     }
 
     /** The laptop at [address]: a ticket from BeerMat Online if this account may host there, else the desk's code. */

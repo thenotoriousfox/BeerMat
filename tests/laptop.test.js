@@ -242,7 +242,10 @@ test('online mode: cloudflared\'s link counts once a connection is registered, a
   let changes = 0;
   const laptop = createLaptop({root: '/quiz', tunnel, cloudflared: '/usr/bin/cloudflared', run: async () => ({ok: true, code: 0, out: '{}'})});
   laptop.goOnline(3001, () => changes++);
-  assert.deepEqual(children[0].args, ['/usr/bin/cloudflared', 'tunnel', '--no-autoupdate', '--url', 'http://127.0.0.1:3001']);
+  // Its own config, never the laptop's ~/.cloudflared/config.yml (whose ingress rules answered the quick tunnel with 404s).
+  const [file, command, flag, config, ...rest] = children[0].args;
+  assert.deepEqual([file, command, flag, ...rest], ['/usr/bin/cloudflared', 'tunnel', '--config', '--no-autoupdate', '--url', 'http://127.0.0.1:3001']);
+  assert.equal(readFileSync(config, 'utf8'), 'no-autoupdate: true\n');
   assert.throws(() => laptop.goOnline(3001), /Already online/);
   children[0].stderr.write('INF |  https://plain-words-here.trycloudflare.com  |\n'); await settle();
   assert.deepEqual(laptop.online(), {url: 'https://plain-words-here.trycloudflare.com', ready: false});

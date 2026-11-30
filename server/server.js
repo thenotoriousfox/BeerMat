@@ -977,7 +977,12 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
         ...(body === undefined ? {} : {body: JSON.stringify(body)}), signal: AbortSignal.timeout(10000)});
     } catch {throw new QuizError('BeerMat Online can’t be reached. Is this laptop on the internet?', 502);}
     const data = await response.json().catch(() => ({}));
-    if (response.status === 401 && route !== '/v1/sessions') setMeta('onlineSession', null);
+    // BeerMat Online no longer knows this sign-in (a password reset signs every device out, sessions run out): the desk
+    // says so until someone signs in again, instead of quietly dropping off the account's devices.
+    if (response.status === 401 && route !== '/v1/sessions') {
+      if (session) setMeta('onlineSignedOut', {at: now(), email: session.email || ''});
+      setMeta('onlineSession', null);
+    }
     if (!response.ok) throw new QuizError(data.error || `BeerMat Online said ${response.status}`, response.status === 401 ? 401 : response.status >= 500 ? 502 : 400);
     return data;
   }
@@ -1011,7 +1016,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   // Wi-Fi keeps devices apart). The answer is the account's other open laptops, for the desk's "another desk is open".
   let linkOthers = [], linkError = '', linkRole = 'desk', deskAway = null, beating = null;
   const awayNow = () => deskAway && one('SELECT 1 FROM host_sessions WHERE hash=? AND expires>?', deskAway.session, now()) ? {name: deskAway.name, since: deskAway.since} : null;
-  const linkState = () => ({signedIn: !!getMeta('onlineSession', null), others: linkOthers, link: laptop?.link?.() || null, error: linkError, role: linkRole});
+  const linkState = () => ({signedIn: !!getMeta('onlineSession', null), signedOut: getMeta('onlineSignedOut', null), others: linkOthers, link: laptop?.link?.() || null, error: linkError, role: linkRole});
   const deskRequest = kind => signClaim({v: 1, kind, at: now()}, venueKey());
   function beat() {
     if (beating) return beating;
@@ -1029,8 +1034,9 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
         // Start or stop the relay loop based on whether a phone deck is waiting on it.
         if (reply.relay) startRelay(); else stopRelay();
       } catch (e) {if (linkError !== e.message) {linkError = e.message; notify();}}
-      finally {beating = null;}
-    })();
+    })().finally(() => {beating = null;});
+    // Cleared once it's done, never before it's set: a check-in that ends at once (signed out) used to finish before
+    // `beating` held it, leaving it set for good, and the laptop never checked in again until BeerMat restarted.
     return beating;
   }
   const closeDesk = () => onlineApi('POST', '/v1/me/desk/closed', {request: deskRequest('beermat.desk-closed')}).catch(() => {});
@@ -1869,13 +1875,13 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
           requireValue(typeof body.email === 'string' && typeof body.password === 'string', 'Enter your email and password');
           const data = p.endsWith('signin') ? await onlineApi('POST', '/v1/sessions', {email: body.email, password: body.password})
             : await onlineApi('POST', '/v1/accounts', {email: body.email, password: body.password, displayName: body.displayName});
-          setMeta('onlineSession', {token: data.token, email: data.account.email, name: data.account.displayName, admin: !!data.account.admin});
+          setMeta('onlineSession', {token: data.token, email: data.account.email, name: data.account.displayName, admin: !!data.account.admin}); setMeta('onlineSignedOut', null);
           beat();
           return send(200, {signedIn: true, email: data.account.email, name: data.account.displayName});
         }
         if (p === '/api/host/online/signout') {
           if (getMeta('onlineSession', null)) {await closeDesk(); await onlineApi('DELETE', '/v1/sessions').catch(() => {});}
-          setMeta('onlineSession', null); beat(); return send(200, {signedIn: false});
+          setMeta('onlineSession', null); setMeta('onlineSignedOut', null); beat(); return send(200, {signedIn: false});
         }
         if (p === '/api/host/online/call') {
           requireValue(typeof body.method === 'string' && typeof body.path === 'string' && onlineCalls.some(([m, re]) => m === body.method && re.test(body.path)), 'Not a venue call');

@@ -100,3 +100,21 @@ test('reports: anyone can flag a venue page; admins see and resolve them', async
     assert.equal((await api('GET', '/v1/admin/reports?all=1', undefined, admin)).reports.length, 1);
   } finally {await done();}
 });
+
+test('/connect can be installed on a phone’s home screen: its manifest, icons and the tags iPhones read', async () => {
+  const {base, done} = await start();
+  try {
+    const page = await (await fetch(base + '/connect')).text();
+    for (const tag of ['rel="manifest" href="/connect.webmanifest"', 'rel="apple-touch-icon" href="/brand/app-icon-180.png"', 'name="apple-mobile-web-app-capable" content="yes"']) assert.ok(page.includes(tag), tag);
+    const response = await fetch(base + '/connect.webmanifest');
+    assert.equal(response.headers.get('content-type'), 'application/manifest+json');
+    const manifest = await response.json();
+    assert.deepEqual([manifest.start_url, manifest.display], ['/connect', 'standalone']);
+    // Android wants a 192 and a 512 to install; the maskable one fills its icon shapes.
+    assert.deepEqual(manifest.icons.map(i => [i.sizes, i.purpose]), [['192x192', 'any'], ['512x512', 'any'], ['512x512', 'maskable']]);
+    for (const src of [...manifest.icons.map(i => i.src), '/brand/app-icon-180.png']) {
+      const icon = await fetch(base + src);
+      assert.deepEqual([icon.status, icon.headers.get('content-type')], [200, 'image/png'], src);
+    }
+  } finally {await done();}
+});

@@ -14,11 +14,12 @@ export const ticketParam = ticket => btoa(JSON.stringify(ticket)).replace(/\+/g,
 // The laptop's own address on this network answers, where the venue's Wi-Fi lets devices reach each other: faster, and
 // it keeps going if the internet drops. A browser on this https page can't ask an http address (BeerMat TV's web view
 // can), so otherwise it's the laptop's quizmaster link, through the internet.
-export async function reachable(laptop) {
+// The laptop's address on this network if it answers, else (unless `lanOnly`) its quizmaster link.
+export async function reachable(laptop, {lanOnly = false} = {}) {
   for (const address of laptop.addresses || []) {
     try {await fetch(address + '/api/hello', {mode: 'no-cors', signal: AbortSignal.timeout(1500)}); return address;} catch {}
   }
-  return laptop.link || '';
+  return lanOnly ? '' : laptop.link || '';
 }
 export function choices(list, laptops, pick) {
   list.replaceChildren(...laptops.map(l => {
