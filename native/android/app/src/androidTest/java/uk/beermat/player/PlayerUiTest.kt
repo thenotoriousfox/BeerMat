@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -92,6 +93,8 @@ class PlayerUiTest {
 
     private fun lockIn(name: String) {
         rule.onNodeWithText("Lock in answer").performScrollTo().performClick()
+        // The whole screen asks before an answer is locked in (none on a speed question).
+        rule.waitForIdle(); if (rule.onAllNodesWithTag("lock-yes").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("lock-yes").performClick()
         waitText("Final answer received")
         shot(name)
         check(answers().length() == 1) { "$name: the server has the answer" }

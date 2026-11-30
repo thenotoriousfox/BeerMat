@@ -216,6 +216,8 @@ private struct QuestionView: View {
     @State private var loaded = false
     @State private var stake: Int?
     @State private var confirmSubmit = false
+    /// The box to type in (a sheet's first line): it takes the focus as it appears, so the team can start typing.
+    @FocusState private var typing: Int?
     private var most: Int { (q.raw["wager"] as? NSNumber)?.intValue ?? 0 }
     /// The choices this team's 50/50 took away (none until it takes one).
     private var fiftyRemoved: [String] { q.raw["fiftyRemoved"] as? [String] ?? [] }
@@ -292,12 +294,12 @@ private struct QuestionView: View {
                 case "sheet":
                     ForEach(q.items.indices, id: \.self) { i in
                         TextField("\(i + 1). \(q.items[i])", text: Binding(get: { sheet.indices.contains(i) ? sheet[i] : "" }, set: { if sheet.indices.contains(i) { sheet[i] = String($0.prefix(300)) } }))
-                            .padding(12).background(Brand.panel, in: RoundedRectangle(cornerRadius: 12)).disabled(locked)
+                            .focused($typing, equals: i).padding(12).background(Brand.panel, in: RoundedRectangle(cornerRadius: 12)).disabled(locked)
                     }
                 default:
                     TextField(q.type == "nearest" ? (q.notOver ? t("Your number (closest without going over)") : t("Your number (closest wins)")) : q.type == "number" ? t("Your number") : t("Your answer"), text: $text)
                         .keyboardType(q.type == "number" || q.type == "nearest" ? .numbersAndPunctuation : .default)
-                        .padding(14).background(Brand.panel, in: RoundedRectangle(cornerRadius: 14)).disabled(locked)
+                        .focused($typing, equals: 0).padding(14).background(Brand.panel, in: RoundedRectangle(cornerRadius: 14)).disabled(locked)
                         .onChange(of: text) { text = String($0.prefix(300)) }
                 }
             }
@@ -311,20 +313,30 @@ private struct QuestionView: View {
                 BigButton(title: t("Lock in answer"), enabled: !model.busy && ready && (most == 0 || stake != nil)) { model.submit(value, wager: stake) }
             }
             else { BigButton(title: t("Lock in answer"), enabled: !model.busy && ready && (most == 0 || stake != nil)) { confirmSubmit = true }
-                .alert(t("Lock in answer"), isPresented: $confirmSubmit) {
-                    Button(t("Submit")) { model.submit(value, wager: stake) }
-                    Button(t("Cancel"), role: .cancel) {}
-                } message: { Text(t("Submit this as your final answer?")) } }
+                .fullScreenCover(isPresented: $confirmSubmit) { lockInScreen } }
             if q.revealed { ForEach(revealLines(q), id: \.self) { Text($0).font(.title3.bold()).foregroundStyle(Brand.good) } }
             if q.revealed { VarCheckView(question: q.id) }
             if q.revealed && !q.answerNote.isEmpty { Text(q.answerNote).foregroundStyle(Brand.muted) }
         }
         Color.clear.frame(height: 0)
             .onAppear { restore(submitted?.value ?? game.draft) }
+            .task(id: "\(q.id)-\(locked)") { if !locked && Self.typed.contains(q.type) { try? await Task.sleep(nanoseconds: 200_000_000); typing = 0 } }
             .task(id: draftKey) { if loaded && !locked { try? await Task.sleep(nanoseconds: 500_000_000); if !Task.isCancelled { model.saveDraft(value) } } }
     }
 
     /// What the team put, in the shape the server expects (docs/CLIENT-PROTOCOL.md).
+    /// The formats answered by typing (a sheet: a box a line).
+    private static let typed: Set<String> = ["text", "number", "nearest", "sheet"]
+
+    /// Locking in an answer: the whole screen asks, with big Submit and Cancel buttons (as the phone page), not an alert.
+    private var lockInScreen: some View {
+        let blank = q.type == "sheet" && sheet.contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let typedAnswer = ["text", "number", "nearest"].contains(q.type) ? text.trimmingCharacters(in: .whitespaces) : ""
+        return LockInView(question: blank ? t("Some sheet answers are blank. Submit this as your final sheet?") : t("Submit this as your final answer?"),
+                          answer: typedAnswer.isEmpty ? "" : t("“{answer}”", ["answer": typedAnswer]),
+                          submit: { confirmSubmit = false; model.submit(value, wager: stake) }, cancel: { confirmSubmit = false })
+    }
+
     private var value: Any {
         switch q.type {
         case "multi": return picks
@@ -602,4 +614,29 @@ func riskNote(_ q: Question) -> String? {
     if q.raw["evil"] as? Bool == true { return t("🎲 Risk It: a wrong answer loses the points") }
     if q.type == "multi" && q.raw["wipeout"] as? Bool == true { return t("💥 Wipeout: one wrong tick and you score nothing") }
     return nil
+}
+
+/// The lock-in screen's parts, kept small for the type checker.
+struct LockInView: View {
+    let question: String
+    let answer: String
+    let submit: () -> Void
+    let cancel: () -> Void
+    var body: some View {
+        ZStack {
+            Brand.bg.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Text(t("Lock in answer").uppercased()).font(.caption.weight(.heavy)).tracking(2).foregroundStyle(Brand.gold)
+                Text(question).font(Brand.display(26)).multilineTextAlignment(.center).foregroundStyle(Brand.text)
+                if !answer.isEmpty { Text(answer).font(.title2.bold()).multilineTextAlignment(.center).foregroundStyle(Brand.goldHi) }
+                buttons.padding(.top, 12)
+            }.padding(24)
+        }
+    }
+    private var buttons: some View {
+        VStack(spacing: 14) {
+            Button(action: submit) { Text(t("Submit")).font(Brand.display(24)).frame(maxWidth: .infinity, minHeight: 76).foregroundStyle(Brand.onAccent).background(Brand.gold, in: RoundedRectangle(cornerRadius: 22)) }
+            Button(action: cancel) { Text(t("Cancel")).font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 76).foregroundStyle(Brand.text).background(Brand.raised, in: RoundedRectangle(cornerRadius: 22)) }
+        }
+    }
 }

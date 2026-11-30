@@ -71,7 +71,7 @@ try {
   await post(base + '/api/host/next', {expectedQuestion: null}, host);
   for (const [page, answer] of [[app, 'Cardiff'], [web, 'Swansea']]) {
     await page.locator('#inputs input').first().waitFor({state: 'visible'});
-    await page.fill('#inputs input', answer); await page.click('#submit');
+    await page.fill('#inputs input', answer); await page.click('#submit'); await page.click('#lockYes');
     await page.waitForFunction(() => /Final answer saved/.test(document.querySelector('#answerState').textContent));
   }
   assert.deepEqual(await app.evaluate(() => window.vibrations[0]), [120, 60, 120], 'the app vibrates for a new question');

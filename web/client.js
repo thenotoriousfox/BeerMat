@@ -133,6 +133,19 @@ function buildStake(q) {
     b.onclick = () => {stake = n; pad.querySelectorAll('button').forEach(x => x.classList.toggle('picked', Number(x.dataset.stake) === n));}; return b;}));
   $('inputs').append(element('p', t('Your stake: win it if you’re right, lose it if you’re wrong (up to {n})', {n: q.wager}), 'muted'), pad);
 }
+// Locking in an answer: the whole screen asks, with big Submit and Cancel buttons, not the browser's own pop-up. A new
+// question takes it away (as a Cancel).
+let lockAnswered = null;
+function lockConfirm(question, answer = '') {
+  lockAnswered?.(false);
+  document.activeElement?.blur?.();
+  $('lockTitle').textContent = question; $('lockAnswer').textContent = answer; $('lockAnswer').hidden = !answer;
+  $('lockConfirm').hidden = false; $('lockYes').focus({preventScroll: true});
+  return new Promise(resolve => {
+    lockAnswered = ok => {lockAnswered = null; $('lockConfirm').hidden = true; resolve(ok);};
+    $('lockYes').onclick = () => lockAnswered?.(true); $('lockNo').onclick = () => lockAnswered?.(false);
+  });
+}
 function buildInputs(q) {
   const box = $('inputs');
   // Scrambled keypads put buttons in a different place on every team's phone, so neighbours cannot copy taps.
@@ -351,6 +364,7 @@ function playerState(s) {
     if (q?.open && !s.team.waiting && seenQuestion !== null && seenQuestion !== q.id) nudge([120, 60, 120]);
     if (q) seenQuestion = q.id; else seenQuestion ??= 0;
     clearTimeout(draftTimer); draftGeneration++; localDraft = null; inputRevision = 0;
+    lockAnswered?.(false);
     renderedQuestion = shown; $('inputs').replaceChildren(); $('draftStatus').textContent = '';
     $('question').textContent = s.team.waiting ? t('You’re in the waiting room — the quizmaster will let you in shortly') : q?.held ? t('Listen to the quizmaster…') : q ? q.text || t('Listen to the quizmaster') : t('You’re in! Waiting for the quiz to start'); $('round').textContent = q?.round || '';
     $('game').classList.toggle('idle', !q);
@@ -365,6 +379,10 @@ function playerState(s) {
       if (localDraft !== null) writeInputs(localDraft);
       else if (s.draft) {localDraft = parseSaved(s.draft.value); writeInputs(localDraft);}
       if (localDraft !== null) $('draftStatus').textContent = t('Draft restored — submit when ready');
+      // A box to type in takes the focus straight away, so the team can start typing (and the keyboard opens where the
+      // phone allows it without a tap).
+      const box = !s.answer && q.open && $('inputs').querySelector('input[type=text], textarea');
+      if (box) box.focus({preventScroll: true});
     }
   }
   // Until the quiz starts (or while a team waits to be let in) the phone shows the waiting screen, with the team's
@@ -993,13 +1011,15 @@ if (role === 'player') {
   $('answerForm').onsubmit = async e => {
     e.preventDefault(); if ($('submit').disabled) return;
     const value = inputValue(), q = current.question;
-    if (q.type === 'sheet' && value.some(v => !v.trim()) && !confirm(t('Some sheet answers are blank. Submit this as your final sheet?'))) return;
+    const blankSheet = q.type === 'sheet' && value.some(v => !v.trim());
     if ((q.type === 'sequence' && value.length !== q.items.length) || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length) || (q.type === 'list' && !value.some(v => v.trim())) || (['pairs', 'sort'].includes(q.type) && !value.some(Boolean)) || (q.type === 'links' && !Object.values(value.items).some(Boolean))) {
       return message(q.type === 'sequence' ? t('Place every item in order first') : q.type === 'pinpoint' ? t('Tap the picture first') : q.type === 'wordsnake' ? t('Trace the word first') : q.type === 'tiles' ? t('Place the tiles first') : keypad(q.type) || q.type === 'multi' ? t('Choose an answer first') : t('Type an answer first'), true);
     }
     if (q.wager && stake === null) return message(t('Choose your stake first'), true);
     // Confirm before submitting so a stray tap can't lock the answer in — but not on speed questions.
-    if (!q.fastestFingers && !confirm(t('Submit this as your final answer?'))) return;
+    if (!q.fastestFingers && !await lockConfirm(blankSheet ? t('Some sheet answers are blank. Submit this as your final sheet?') : t('Submit this as your final answer?'),
+      typeof value === 'string' && ['text', 'number', 'nearest'].includes(q.type) ? t('“{answer}”', {answer: value.trim()}) : '')) return;
+    if (current.question?.id !== q.id) return;
     submitting = true; updateControls(); clearTimeout(draftTimer);
     try {await api('answer', {question: q.id, value, ...(q.wager && {wager: stake})}, secret); message('Final answer received'); await refresh();}
     catch (e) {message(e.status ? e.message : t('Could not confirm submission. Reconnecting will check whether it was received.'), true); await refresh();}

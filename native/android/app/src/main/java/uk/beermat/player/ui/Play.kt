@@ -7,6 +7,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +36,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -277,6 +282,10 @@ private fun Question(vm: PlayerViewModel, ui: UiState, q: Question) {
         mutableStateOf(if (submitted != null) initial(q, submitted.value) else vm.localDrafts[q.id] ?: initial(q, game.draft))
     }
     LaunchedEffect(value) { if (!locked && value != initial(q, null)) { vm.localDrafts[q.id] = value; delay(500); vm.saveDraft(value) } }
+    // A box to type in takes the focus as it appears, so the team can start typing straight away.
+    val typeHere = remember(q.id) { FocusRequester() }
+    val typed = q.type == "sheet" && q.items.isNotEmpty() || q.type in TYPED
+    LaunchedEffect(q.id, locked) { if (typed && !locked) { delay(150); runCatching { typeHere.requestFocus() } } }
     val teamId = game.team?.id ?: ""
     val order: (Int) -> List<Int> = { n -> if (game.settings.scrambleKeypads) seededOrder(n, "$teamId:${q.id}") else List(n) { it } }
     // What a wrong answer costs, told before teams answer (as the phone page's riskNote).
@@ -337,14 +346,14 @@ private fun Question(vm: PlayerViewModel, ui: UiState, q: Question) {
             @Suppress("UNCHECKED_CAST") val answers = value as List<String>
             q.items.forEachIndexed { i, item ->
                 OutlinedTextField(answers.getOrElse(i) { "" }, { v -> value = answers.toMutableList().also { it[i] = v.take(300) } }, enabled = !locked,
-                    label = { Text("${i + 1}. $item") }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("sheet-$i"))
+                    label = { Text("${i + 1}. $item") }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("sheet-$i").let { if (i == 0) it.focusRequester(typeHere) else it })
             }
         }
         else -> OutlinedTextField(
             value as String, { value = it.take(300) }, enabled = !locked, singleLine = true,
             label = { Text(when (q.type) { "nearest" -> if (q.notOver) t("Your number (closest without going over)") else t("Your number (closest wins)"); "number" -> t("Your number"); else -> t("Your answer") }) },
             keyboardOptions = KeyboardOptions(keyboardType = if (q.type == "number" || q.type == "nearest") KeyboardType.Decimal else KeyboardType.Text),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("answer"),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("answer").let { if (q.type in TYPED) it.focusRequester(typeHere) else it },
         )
     }
 
@@ -370,8 +379,10 @@ private fun Question(vm: PlayerViewModel, ui: UiState, q: Question) {
             } else {
                 var confirmSubmit by remember(q.id) { mutableStateOf(false) }
                 BigButton(t("Lock in answer"), enabled = !ui.busy && ready(q, value) && (most == 0 || stake != null)) { confirmSubmit = true }
-                if (confirmSubmit) androidx.compose.material3.AlertDialog({ confirmSubmit = false }, title = { Text(t("Lock in answer")) }, text = { Text(t("Submit this as your final answer?")) },
-                    confirmButton = { TextButton({ confirmSubmit = false; vm.submit(value, stake) }) { Text(t("Submit")) } }, dismissButton = { TextButton({ confirmSubmit = false }) { Text(t("Cancel")) } })
+                if (confirmSubmit) LockInScreen(
+                    if (q.type == "sheet" && (value as List<*>).any { (it as String).isBlank() }) t("Some sheet answers are blank. Submit this as your final sheet?") else t("Submit this as your final answer?"),
+                    (value as? String)?.trim()?.takeIf { q.type in TYPED && it.isNotEmpty() }?.let { t("“{answer}”", "answer" to it) } ?: "",
+                    onSubmit = { confirmSubmit = false; vm.submit(value, stake) }, onCancel = { confirmSubmit = false })
             }
         }
     }
@@ -607,4 +618,24 @@ internal fun ConfirmButton(label: String, question: String, onConfirm: () -> Uni
         text = { Text(question) },
         confirmButton = { TextButton({ asking = false; onConfirm() }) { Text(label) } },
         dismissButton = { TextButton({ asking = false }) { Text(t("Cancel")) } })
+}
+
+/** The formats answered by typing in one box. */
+private val TYPED = setOf("text", "number", "nearest")
+
+/** Locking in an answer: the whole screen asks, with big Submit and Cancel buttons (as the phone page), not a pop-up. */
+@Composable
+private fun LockInScreen(question: String, answer: String, onSubmit: () -> Unit, onCancel: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onCancel, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(Brand.bg).systemBarsPadding().padding(24.dp).testTag("lock-in"),
+            verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(t("Lock in answer").uppercase(), color = Brand.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 2.sp)
+            Text(question, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (answer.isNotEmpty()) Text(answer, color = Brand.goldHi, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Button(onSubmit, shape = RoundedCornerShape(22.dp), colors = ButtonDefaults.buttonColors(containerColor = Brand.gold, contentColor = Brand.onAccent),
+                modifier = Modifier.fillMaxWidth().height(76.dp).testTag("lock-yes")) { Text(t("Submit"), fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+            OutlinedButton(onCancel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().height(76.dp).testTag("lock-no")) { Text(t("Cancel"), fontSize = 22.sp, color = Brand.text) }
+        }
+    }
 }

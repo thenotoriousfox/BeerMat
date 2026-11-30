@@ -27,11 +27,13 @@ const png = await (async () => {
 })();
 writeFileSync(path.join(dir, 'red.png'), png);
 
+// Lock in an answer: Send answer, then Submit on the screen that asks (none for a speed question, or when the phone refuses first).
+const lockIn = async page => {await page.click('#submit'); if (await page.locator('#lockYes').waitFor({state: 'visible', timeout: 1500}).then(() => true, () => false)) await page.click('#lockYes');};
 try {
   await host('settings', {waitingRoom: false, askTable: true, sendQuestion: true, fixedSix: true});
   const context = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
   const phone = await context.newPage();
-  phone.on('pageerror', e => errors.push(e.message)); phone.on('dialog', d => d.accept());
+  let popUps = 0; phone.on('pageerror', e => errors.push(e.message)); phone.on('dialog', d => {popUps++; d.accept();});
   await phone.goto(base + '/');
   await phone.locator('#tableLabel').waitFor({state: 'visible'});
   await phone.fill('#name', 'Owls'); await phone.fill('#table', '7'); await phone.click('#joinButton');
@@ -47,7 +49,7 @@ try {
   await phone.waitForFunction(() => document.querySelector('#question').textContent === 'Which colour is the sky?');
   assert.deepEqual(await phone.locator('#inputs button').allTextContents(), ['A', 'B', 'C', 'D', 'E', 'F']);
   await shot(phone, 'six');
-  await phone.click('#inputs button:text-is("E")'); await phone.click('#submit');
+  await phone.click('#inputs button:text-is("E")'); await lockIn(phone);
   await phone.waitForFunction(() => document.querySelector('#answerState').textContent.includes('✓'));
   await host('close');
   assert.equal((await host('state')).teams.find(t => t.name === 'Owls').score, 0, 'E is past the last option: wrong');
@@ -134,7 +136,7 @@ try {
   const box = await phone.locator('#pinArea img').boundingBox();
   await phone.mouse.click(box.x + box.width * 0.1, box.y + box.height * 0.1); await phone.mouse.click(box.x + box.width * 0.9, box.y + box.height * 0.9);
   await phone.waitForFunction(() => document.querySelectorAll('#pinArea .tap').length === 2);
-  await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
+  await lockIn(phone); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+4 points'); void placesQ;
   log('pinpoint with several places: a tap for each, points for each place found');
@@ -155,8 +157,8 @@ try {
   await host('open', {text: 'Capital of Spain?', type: 'text', answer: 'Madrid', seconds: 60, wager: 5});
   await phone.waitForFunction(() => document.querySelector('.keypad.stake') && document.getElementById('status').textContent.includes('Wager: up to 5 points'));
   await phone.locator('#inputs input[name=answer-0]').fill('Madrid');
-  await phone.click('#submit'); await phone.waitForFunction(() => document.getElementById('message').textContent === 'Choose your stake first');
-  await phone.click('.keypad.stake button:text-is("3")'); await phone.click('#submit');
+  await lockIn(phone); await phone.waitForFunction(() => document.getElementById('message').textContent === 'Choose your stake first');
+  await phone.click('.keypad.stake button:text-is("3")'); await lockIn(phone);
   await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+3 points · Staked 3');
@@ -174,7 +176,7 @@ try {
   await phone.waitForFunction(() => document.querySelectorAll('#inputs .list-box input').length === 3);
   const boxes = phone.locator('#inputs .list-box input');
   await boxes.nth(0).fill('cymru'); await boxes.nth(1).fill('Wales'); await boxes.nth(2).fill('England');
-  await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
+  await lockIn(phone); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+2 points');
   log('list answers: a box each, a point for each right one (Wales and Cymru count once)');
@@ -184,7 +186,7 @@ try {
   await phone.waitForFunction(() => document.querySelectorAll('#inputs .pair-row select').length === 3);
   const selects = phone.locator('#inputs .pair-row select');
   await selects.nth(0).selectOption('Australia'); await selects.nth(1).selectOption('New Zealand'); await selects.nth(2).selectOption('Canada');
-  await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
+  await lockIn(phone); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+1 point');
   log('matching pairs: a choice for each item, a point for each right pair');
@@ -194,7 +196,7 @@ try {
   await phone.waitForFunction(() => document.querySelectorAll('#inputs .pair-row select').length === 3 && document.querySelector('#inputs .pair-row').textContent.startsWith('Tomato'));
   const groups = phone.locator('#inputs .pair-row select');
   await groups.nth(0).selectOption('Fruit'); await groups.nth(1).selectOption('Vegetable'); await groups.nth(2).selectOption('Vegetable');
-  await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
+  await lockIn(phone); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+2 points');
   log('sort into groups: a group for each item, a point for each right one');
@@ -205,7 +207,7 @@ try {
   const rows = phone.locator('#inputs .pair-row');
   for (let i = 0; i < 4; i++) {const item = (await rows.nth(i).textContent()).replace(/—|Group \d/g, '').trim(); await rows.nth(i).locator('select').selectOption(['Mercury', 'Mars'].includes(item) ? '1' : '2');}
   await phone.fill('#inputs input[name=link-0]', 'Planets'); await phone.fill('#inputs input[name=link-1]', 'Elements');
-  await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
+  await lockIn(phone); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+5 points');
   log('link groups: both groups found, one link named (2 + 2 + 1)');
@@ -214,7 +216,7 @@ try {
   await host('open', {text: 'Name something in a kitchen.', type: 'survey', seconds: 60, survey: [['Kettle', 4], ['Fridge | Refrigerator', 3]]});
   await phone.waitForFunction(() => document.getElementById('question').textContent === 'Name something in a kitchen.' && document.querySelector('#inputs input[name=answer-0]'));
   await phone.fill('#inputs input[name=answer-0]', 'refrigerator');
-  await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
+  await lockIn(phone); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+3 points');
   log('survey: a typed answer scores what its survey answer is worth');
@@ -241,13 +243,14 @@ try {
   await oldPhone.waitForFunction(() => document.getElementById('question').textContent === 'Capital of Wales?' && document.querySelectorAll('#inputs input:not([type=hidden])').length === 1);
   await oldPhone.locator('#inputs input').fill('Cardiff');
   await oldPhone.waitForFunction(() => /draft/i.test(document.getElementById('draftStatus').textContent));
-  await oldPhone.click('#submit');
+  await lockIn(oldPhone);
   await oldPhone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   assert.ok((await host('state')).answers.some(a => a.value === 'Cardiff'), 'its answer reached the desk');
   await oldPhone.click('#menuButton'); await oldPhone.locator('#teamMenu').waitFor({state: 'visible'});
   await oldPhone.click('#teamMenu form[method=dialog] button'); await oldPhone.locator('#teamMenu').waitFor({state: 'hidden'});
   await host('close'); await host('settings', {sendQuestion: sendWas}); await oldContext.close();
   log('an older phone (no AbortSignal.timeout, at, structuredClone or dialog) joins, answers and opens its team menu');
+  assert.equal(popUps, 0, 'locking in never uses the browser’s pop-up');
 
   const songs = Array.from({length: 15}, (_, i) => ({title: `Song ${i + 1}`}));
   await host('open', {text: 'Music bingo', type: 'musicbingo', mode: 'line', songs, reactions: true, reactionPoints: 1, seconds: 600, points: 3});
@@ -287,7 +290,18 @@ try {
   // VAR Check: after the reveal the team appeals from its phone; the desk overturns it; the TV shows the decision.
   const varQ = await host('open', {text: 'Capital of Spain?', type: 'text', answer: 'Madrid', seconds: 60, points: 2, round: 'VAR round'});
   await phone.waitForFunction(() => document.getElementById('question').textContent === 'Capital of Spain?' && document.querySelector('#inputs input'));
-  await phone.locator('#inputs input').fill('Madird'); await phone.click('#submit');
+  assert.equal(await phone.evaluate(() => document.activeElement === document.querySelector('#inputs input')), true, 'the box to type in has the focus');
+  await phone.keyboard.type('Madird');
+  await phone.click('#submit'); await phone.locator('#lockConfirm').waitFor({state: 'visible'});
+  assert.equal(await phone.locator('#lockAnswer').textContent(), '“Madird”');
+  const cover = await phone.evaluate(() => {const r = document.getElementById('lockConfirm').getBoundingClientRect(); return [r.top, r.left, Math.round(r.width), Math.round(r.height), innerWidth, innerHeight];});
+  assert.deepEqual(cover.slice(0, 4), [0, 0, cover[4], cover[5]], 'the confirm screen fills the phone');
+  await shot(phone, 'lock-confirm');
+  await phone.click('#lockNo'); await phone.locator('#lockConfirm').waitFor({state: 'hidden'});
+  await phone.waitForTimeout(500);
+  assert.equal(await phone.locator('#submit').isEnabled(), true, 'Cancel sends nothing: the answer can still be changed');
+  assert.doesNotMatch(await phone.locator('#answerState').textContent(), /Final answer/);
+  await lockIn(phone);
   await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
   await host('close'); await host('reveal', {question: varQ.id});
   await phone.locator('#varButton').waitFor({state: 'visible', timeout: 20000});

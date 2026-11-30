@@ -57,6 +57,8 @@ try {
   await page.locator('#inputs button', {hasText: 'Mars'}).tap();
   await sleep(600);
   await page.locator('#submit').tap();
+  await page.locator('#lockYes').waitFor(); await sleep(900);
+  await page.locator('#lockYes').tap();
   for (const [i, value] of ['Mars', 'Venus', 'Mars', 'Mars'].entries()) {await sleep(300); await post('answer', {question: q.id, value}, teams[i].secret);}
   await sleep(900);
   await host('close', {expectedQuestion: q.id});

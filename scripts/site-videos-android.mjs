@@ -113,6 +113,8 @@ try {
     press(mars);
     await sleep(600);
     await tap('Lock in answer');
+    await sleep(900);
+    await tap('Submit');
     await answerAll(['Mars', 'Venus', 'Mars', 'Mars', 'Jupiter'], 500);
     await sleep(1200);
     const q = await current();

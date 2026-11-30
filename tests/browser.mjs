@@ -38,6 +38,8 @@ host.on('dialog', async dialog => {await dialog.accept(dialog.type() === 'prompt
 player.on('dialog', dialog => dialog.accept());
 rival.on('dialog', dialog => dialog.accept());
 const log = text => console.log('PASS:', text);
+// Lock in an answer: Send answer, then Submit on the screen that asks (none for a speed question, or when the phone refuses first).
+const lockIn = async page => {await page.click('#submit'); if (await page.locator('#lockYes').waitFor({state: 'visible', timeout: 1500}).then(() => true, () => false)) await page.click('#lockYes');};
 // A silent mono 8 kHz WAV of the given length.
 function makeWav(seconds) {
   const data = 8000 * 2 * seconds, wav = Buffer.alloc(44 + data);
@@ -110,11 +112,11 @@ try {
   await host.locator('#resume').click(); await waitFor(player, () => !document.getElementById('submit').disabled);
   await playerContext.setOffline(true); await waitFor(player, () => document.getElementById('connection').textContent.includes('Connection lost'));
   await playerContext.setOffline(false); await waitFor(player, () => !document.getElementById('submit').disabled); assert.equal(await player.locator('#inputs input').inputValue(), 'hi');
-  await player.locator('#submit').click(); await waitFor(player, () => document.getElementById('answerState').textContent.includes('Final answer saved')); assert.equal(await player.locator('#submit').isDisabled(), true);
+  await lockIn(player); await waitFor(player, () => document.getElementById('answerState').textContent.includes('Final answer saved')); assert.equal(await player.locator('#submit').isDisabled(), true);
   await host.locator('#close').click(); await host.locator('#reveal').click(); await player.getByText('hello', {exact: true}).waitFor();
   log('captive fallback, registration, draft reload, offline reconnect, pause/resume, final submission and reveal');
-  await host.locator('#next').click(); await player.getByRole('heading', {name: 'Select orange', exact: true}).waitFor(); await player.getByRole('button', {name: 'A. orange'}).click(); await player.locator('#submit').click(); await waitFor(player, () => document.getElementById('answerState').textContent.includes('Final answer saved')); await host.locator('#close').click();
-  await host.locator('#next').click(); await player.getByRole('heading', {name: 'One-item sheet', exact: true}).waitFor(); await player.locator('#inputs input').fill('one'); await player.locator('#submit').click(); await waitFor(player, () => document.getElementById('answerState').textContent.includes('Final answer saved')); await host.locator('#close').click();
+  await host.locator('#next').click(); await player.getByRole('heading', {name: 'Select orange', exact: true}).waitFor(); await player.getByRole('button', {name: 'A. orange'}).click(); await lockIn(player); await waitFor(player, () => document.getElementById('answerState').textContent.includes('Final answer saved')); await host.locator('#close').click();
+  await host.locator('#next').click(); await player.getByRole('heading', {name: 'One-item sheet', exact: true}).waitFor(); await player.locator('#inputs input').fill('one'); await lockIn(player); await waitFor(player, () => document.getElementById('answerState').textContent.includes('Final answer saved')); await host.locator('#close').click();
   await host.locator('[data-tab=live]').click(); await host.locator('#reviewSelect').selectOption('3'); await host.locator('#markCards select').selectOption('0');
   await host.locator('#markCards select').evaluate(select => select.blur());
   for (let i = 0; i < 2; i++) await host.waitForResponse(response => response.url().endsWith('/api/host/review'));
@@ -139,7 +141,7 @@ try {
   await visible(player, '#join'); await player.locator('#join details').evaluate(d => d.open = true); await player.locator('#recovery').fill(rotated); await player.locator('#recoverForm button').click(); await visible(player, '#game');
   await host.locator('#adjustPoints').fill('3'); await host.locator('#adjustReason').fill('Paper round'); await host.locator('#adjustForm button').click(); await waitFor(host, () => document.getElementById('teamCards').textContent.includes('6 pts'));
   const play = async (text) => {await host.locator('[data-tab=build]').click(); await host.locator('#questionSelect').selectOption(await host.locator('#questionSelect option', {hasText: text}).first().getAttribute('value')); await host.locator('#playSelected').click(); await host.locator('[data-tab=live]').click(); await player.getByRole('heading', {name: text, exact: true}).waitFor();};
-  const submitted = async page => {await page.locator('#submit').click(); await waitFor(page, () => document.getElementById('answerState').textContent.includes('Final answer saved'));};
+  const submitted = async page => {await lockIn(page); await waitFor(page, () => document.getElementById('answerState').textContent.includes('Final answer saved'));};
   const scoreOf = async name => Number((await host.locator('#teamCards article', {hasText: name}).locator('p').first().textContent()).split(' ')[0]);
   await rival.goto(base + '/'); await rival.locator('#name').fill('F u c k team'); await rival.locator('#joinButton').click(); await waitFor(rival, () => document.getElementById('message').textContent.includes('different team name'));
   await rival.locator('#name').fill('Owl team'); await rival.locator('#joinButton').click(); await visible(rival, '#game');
