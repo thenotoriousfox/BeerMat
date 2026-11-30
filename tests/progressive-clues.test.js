@@ -42,7 +42,7 @@ test('played: phones see only the clues showing; an earlier answer scores more',
     assert.deepEqual([seen.clues.length, seen.cluePoints], [3, 3], 'two more after 20 seconds');
     await call('answer', {question: id, value: 'Isaac Newton'}, late.secret);
     await call('answer', {question: id, value: 'Einstein'}, wrong.secret);
-    await call('host/close', {expectedQuestion: id});
+    await call('host/close', {expectedQuestion: id}); await call('host/reveal', {question: id});
     const points = async t => (await call('state', {}, t.secret)).answer.points;
     assert.deepEqual([await points(early), await points(late), await points(wrong)], [5, 3, 0]);
     assert.equal((await call('state', {}, wrong.secret)).question.clues.length, 5, 'every clue once answers close');

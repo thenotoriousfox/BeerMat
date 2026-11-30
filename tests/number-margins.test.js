@@ -49,7 +49,7 @@ test('through the server: marked as teams answer, and the reveal shows the margi
     const n = await call('host/open', {...base, type: 'nearest', answer: '100', notOver: true});
     await call('answer', {question: n.id, value: '101'}, a.secret); await call('answer', {question: n.id, value: '90'}, b.secret);
     assert.equal((await call('state', {}, a.secret)).question.notOver, true, 'phones know the rule');
-    await call('host/close', {expectedQuestion: n.id});
+    await call('host/close', {expectedQuestion: n.id}); await call('host/reveal', {question: n.id});
     assert.deepEqual([(await call('state', {}, a.secret)).answer.points, (await call('state', {}, b.secret)).answer.points], [0, 3]);
   } finally {await quiz.close(); rmSync(dir, {recursive: true, force: true});}
 });

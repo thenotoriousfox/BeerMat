@@ -30,6 +30,7 @@ test('Risk It: wrong answers lose the points, no answer loses nothing', () => fi
   await call('host/close');
   const s = await call('host/state');
   assert.deepEqual([score(s, 'Right'), score(s, 'Wrong'), score(s, 'Silent')], [2, -2, 0]);
+  await call('host/reveal', {question: id});
   assert.equal((await call('state', {}, wrong.secret)).answer.points, -2);
   // Without a correct answer to mark against, Risk It is refused.
   assert.equal((await call('host/open', question({evil: true, answer: ''}))).status, 400);
@@ -335,7 +336,7 @@ test('no speed bonus unless fastest fingers first is on', () => fixture(async ({
   const team = await call('join', {name: 'Quick'});
   for (const [fastestFingers, expected] of [[false, 2], [true, 7]]) {
     const {id} = await call('host/open', question({speedBonus: 5, fastestFingers}));
-    await call('state', {}, team.secret); await call('answer', {question: id, value: 'Cardiff'}, team.secret); await call('host/close');
+    await call('state', {}, team.secret); await call('answer', {question: id, value: 'Cardiff'}, team.secret); await call('host/close'); await call('host/reveal', {question: id});
     assert.equal((await call('state', {}, team.secret)).answer.points, expected);
   }
 }));

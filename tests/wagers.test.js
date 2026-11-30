@@ -36,7 +36,7 @@ test('teams stake with their answer: right wins it, wrong loses it, no stake ref
     await call('answer', {question: id, value: 'Cardiff', wager: 4}, owls.secret);
     await call('answer', {question: id, value: 'Swansea', wager: 3}, cats.secret);
     await call('answer', {question: id, value: 'Newport', wager: 0}, foxes.secret);
-    await call('host/close', {expectedQuestion: id});
+    await call('host/close', {expectedQuestion: id}); await call('host/reveal', {question: id});
     const points = async t => (await call('state', {}, t.secret)).answer;
     assert.deepEqual([await points(owls), await points(cats), await points(foxes)].map(a => [a.points, a.wager]), [[4, 4], [-3, 3], [0, 0]]);
     assert.deepEqual((await call('host/state')).answers.map(a => a.wager).sort(), [0, 3, 4], 'the desk sees each stake');
