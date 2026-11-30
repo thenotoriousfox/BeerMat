@@ -179,6 +179,42 @@ export function createSpotify({getMeta, setMeta, now, accountsUrl = 'https://acc
   // closed, or Spotify gave it a new id), BeerMat picks one itself rather than refuse: the Spotify app on this laptop,
   // else another computer, else any player there is.
   let playedHere = false;
+  // Spotify's Web API alone (Windows, where the app can't be told over D-Bus, or a player on another computer). The
+  // desktop app can take a play and start the song at 0:00 whatever position_ms says, so where it is gets checked and
+  // it's moved to the start time; it's silent until then (no blip of the song's opening). With full volume on, the
+  // clip plays at the player's 100% and the quizmaster's volume comes back when it's paused.
+  let webRaised = null, webSettling = Promise.resolve();
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const volumeOn = (device, percent) => api('PUT', `/me/player/volume?volume_percent=${Math.round(percent)}&device_id=${encodeURIComponent(device)}`).catch(() => {});
+  async function webPlay(path, body, uri, startSeconds, full) {
+    await webSettling;
+    const players = await api('GET', '/me/player/devices').then(r => r?.devices || [], () => []);
+    const asked = new URLSearchParams(path.split('?')[1] || '').get('device_id');
+    const player = players.find(d => asked ? d.id === asked : d.is_active);
+    // The quizmaster's volume: from before an earlier clip turned this player up, else what it's at now.
+    const theirs = webRaised && player && webRaised.device === player.id ? webRaised.volume : player?.volume_percent;
+    const quiet = player && Number.isFinite(theirs) && (startSeconds > 0 || full);
+    if (quiet) await volumeOn(player.id, 0);
+    let result;
+    try {result = await api('PUT', path, body);}
+    catch (e) {if (quiet) await volumeOn(player.id, theirs); throw e;}
+    webSettling = (async () => {
+      const id = uri.split(':').pop(), target = startSeconds * 1000;
+      for (let i = 0; i < 12; i++) {
+        await sleep(250);
+        const now = await api('GET', '/me/player').catch(() => null);
+        if (!now) break;
+        if (now.item?.id !== id) continue;
+        if (target && Math.abs((now.progress_ms ?? target) - target) > 2000)
+          await api('PUT', `/me/player/seek?position_ms=${target}${now.device?.id ? '&device_id=' + encodeURIComponent(now.device.id) : ''}`).catch(() => {});
+        break;
+      }
+      if (!player || !Number.isFinite(theirs)) return;
+      if (full) {await volumeOn(player.id, 100); webRaised = {device: player.id, volume: theirs};}
+      else {if (quiet || webRaised) await volumeOn(player.id, theirs); webRaised = null;}
+    })().catch(() => {});
+    return result;
+  }
   async function play(uri, startSeconds = 0, {preview = false} = {}) {
     const body = {uris: [uri], position_ms: startSeconds * 1000}, chosen = saved().device, here = os.hostname().toLowerCase();
     playedHere = false;
@@ -193,7 +229,8 @@ export function createSpotify({getMeta, setMeta, now, accountsUrl = 'https://acc
       if (!playedHere) playedHere = await localApp.play(uri, startSeconds, options).then(() => true, () => false);
       if (playedHere) return null;
     }
-    try {return await api('PUT', `/me/player/play${chosen ? '?device_id=' + encodeURIComponent(chosen) : ''}`, body);}
+    const full = !preview && saved().fullVolume !== false;
+    try {return await webPlay(`/me/player/play${chosen ? '?device_id=' + encodeURIComponent(chosen) : ''}`, body, uri, startSeconds, full);}
     catch (e) {
       if (!e.noPlayer) throw e;
       const players = await devices();
@@ -201,7 +238,7 @@ export function createSpotify({getMeta, setMeta, now, accountsUrl = 'https://acc
       const computers = players.filter(d => d.type === 'Computer');
       const pick = computers.find(d => d.name.toLowerCase() === here) || computers[0] || players[0];
       if (!pick) throw e;
-      return api('PUT', `/me/player/play?device_id=${encodeURIComponent(pick.id)}`, body);
+      return webPlay(`/me/player/play?device_id=${encodeURIComponent(pick.id)}`, body, uri, startSeconds, full);
     }
   }
   // The chosen player, or (once it has gone) whichever is playing; the app on this laptop when it was told directly.
@@ -209,8 +246,14 @@ export function createSpotify({getMeta, setMeta, now, accountsUrl = 'https://acc
     if (playedHere && await localApp.pause().then(() => true, () => false)) return;
     // A clip that played here at full volume and then a later one elsewhere: the app's own volume still comes back.
     await localApp?.settle?.().catch(() => {});
-    return api('PUT', `/me/player/pause${saved().device ? '?device_id=' + encodeURIComponent(saved().device) : ''}`)
-      .catch(e => e.noPlayer && saved().device ? api('PUT', '/me/player/pause').catch(() => {}) : undefined);
+    await webSettling;
+    try {
+      return await api('PUT', `/me/player/pause${saved().device ? '?device_id=' + encodeURIComponent(saved().device) : ''}`)
+        .catch(e => e.noPlayer && saved().device ? api('PUT', '/me/player/pause').catch(() => {}) : undefined);
+    } finally {
+      // A clip that turned a player up through the Web API: the quizmaster's volume comes back.
+      if (webRaised) {const {device, volume} = webRaised; webRaised = null; await volumeOn(device, volume);}
+    }
   }
   function device(id) {requireValue(typeof id === 'string' && id.length <= 200, 'Unknown Spotify player'); save({device: id});}
   function fullVolume(on) {requireValue(typeof on === 'boolean', 'Full volume is on or off'); save({fullVolume: on});}
