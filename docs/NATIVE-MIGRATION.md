@@ -182,6 +182,10 @@ player, and the TV until the native one is done), `online/`, `site/`, `shared/`.
 * **Release 0.5.6** releases only the native apps: the Electron desk and the Capacitor app are no longer built for
   releases (their source stays; releases up to 0.5.5 have them). It brings updates from inside the apps (signed
   `latest.json`, `shared/update.js`), so 0.5.6 is the first version that can update itself to the next.
+* **Release 1.2.2**: The drum roll plays before every reveal again, also from a phone deck relayed through BeerMat
+  Online (the quiz server times it from the sound file); a team's answer in the TV's spotlight plays its buzzer; Spotify
+  on Windows starts a clip at its start time and plays it at full volume; on phones the typing box takes the focus and
+  locking in an answer is a full screen with big Submit and Cancel buttons.
 * **Release 1.2.1**: The quiz Wi-Fi's name and password on the desk's Network page keep what's typed (a status reload
   put back BeerMat and an empty password before Start); BeerMat Online's admin console invites an operator by email when
   they have no account yet, and its messages show above an open dialog.
