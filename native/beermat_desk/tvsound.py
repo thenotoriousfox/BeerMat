@@ -395,6 +395,7 @@ class TvSound(QObject):
             'buzz': {b['team']: b['status'] for b in ((q or {}).get('buzz') or {}).get('queue') or []},
             'leader': (((q or {}).get('buzz') or {}).get('active') or {}).get('name', ''),
             'fastTrack': (s.get('fastTrack') or {}).get('id'), 'varCheck': (s.get('varCheck') or {}).get('id'),
+            'answerSpotlight': (s.get('answerSpotlight') or {}).get('id'),
             'view': s.get('view'), 'boardLeader': (s.get('reveal') or {}).get('question') if (s.get('reveal') or {}).get('leader') else None,
             'winner': ' & '.join(t['name'] for t in s.get('teams', []) if t.get('rank') == 1) if s.get('view') == 'winner' else ''}
         self._follow_wheel(s, before is None)
@@ -420,6 +421,9 @@ class TvSound(QObject):
             self.play('reveal')
             overturned = s['varCheck'].get('status') == 'overturned'
             QTimer.singleShot(3000, lambda: self.play('correct' if overturned else 'wrong'))
+        # A team's answer in the spotlight (chosen from a desk or phone deck): the reveal sound, as the browser TV.
+        if heard['answerSpotlight'] is not None and heard['answerSpotlight'] != before['answerSpotlight']:
+            self.play('reveal')
         jingle = ''
         if q and q.get('id') != before['id'] and q.get('live'):
             if q.get('round') and q['round'] != before['round'] and self.play('startRound'):

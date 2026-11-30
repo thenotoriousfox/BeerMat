@@ -225,6 +225,7 @@ test('a secret round hides marks, the reveal and the leaderboard from teams and 
   assert.deepEqual(mine.answer, {value: 'Edinburgh'}); assert.deepEqual(mine.teams, []);
   assert.equal(mine.question.revealed, false); assert.equal(mine.question.answer, undefined); assert.equal(mine.question.scorers, undefined);
   tv = await board(); assert.equal(tv.question.revealed, false); assert.equal(tv.question.correctCount, undefined);
+  assert.equal((await call('host/spotlight', {question: id, team: team.id})).status, 409, 'nor a team’s answer in the spotlight');
   // The desk still sees everything.
   const desk = await call('host/state');
   assert.equal(desk.question.answer, 'Edinburgh'); assert.equal(desk.teams.find(t => t.name === 'Owls').score, 4); assert.equal(desk.settings.leaderboardVisible, true);

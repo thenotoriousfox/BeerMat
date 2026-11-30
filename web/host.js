@@ -1535,6 +1535,12 @@ async function loadReview() {
       label.append(select); card.append(label); marks.push(select);
     });
     else card.append(element('p', row.answered ? row.answer || '(blank)' : row.byHand ? '(marked by hand)' : '(no answer)', 'submitted-answer'));
+    // Once answers close: the team's answer in the TV's spotlight.
+    if (m.canMark && row.answered) {
+      const spot = element('button', '📺 Show on TV', 'subtle'); spot.type = 'button'; spot.dataset.spotlight = row.team;
+      spot.onclick = () => action(() => request('spotlight', {question: q.id, team: row.team}), `${row.name}’s answer is on the TV`);
+      card.append(spot);
+    }
     if (!row.canMark) {card.append(element('p', row.answered ? 'Marked once the game closes' : 'Waiting for answers to close', 'muted')); return card;}
     const points = element('input'); points.type = 'number'; points.min = '-200'; points.max = '200'; points.step = '1'; points.required = true; points.value = row.points;
     if (!m.sheet) {const label = element('label', 'Total points'); label.append(points); card.append(label);}

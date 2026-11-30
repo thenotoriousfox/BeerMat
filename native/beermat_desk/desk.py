@@ -418,7 +418,8 @@ class Desk(QObject):
         if self._review and self._review['question'].get('id') == (q or {}).get('id'):
             self._review = None
         marking = self._review['question'] if self._review else q
-        listing = self._review.get('marking') if self._review else s.get('deckAnswers') if q and (s.get('deckAnswers') or {}).get('question') == q.get('id') else None
+        current = s.get('deckAnswers') if q and (s.get('deckAnswers') or {}).get('question') == q.get('id') else None
+        listing = self._review.get('marking') if self._review else current
         history = s.get('history', [])
         teams = [t for t in s.get('teams', []) if t.get('enabled')]
         answered = {a['team'] for a in s.get('answers', []) if a.get('submitted')}
@@ -477,6 +478,9 @@ class Desk(QObject):
             # The server's marking list (server.js markingList), as the web desk and phone deck show it: every team, its
             # answer as words, and whether its mark can be changed yet (as soon as it locks its answer in, or once closed).
             'answerRows': self._answer_rows(listing), 'canMark': bool(listing and listing.get('canMark')),
+            # The Live tab's answers: always the question in play, whichever question Teams & marking is on.
+            'liveRows': self._answer_rows(current), 'liveClosed': bool(current and current.get('canMark')),
+            'liveFull': (current or {}).get('full', 1), 'liveSheet': bool(current and current.get('sheet')),
             'markingKey': (listing or {}).get('key') or '', 'markingAway': self._away_text((self._review or s).get('away')),
             'isSheet': bool(listing and listing.get('sheet')), 'sheetItems': [i['item'] for i in (listing or {}).get('sheet') or []],
             'sheetKeys': [i['key'] for i in (listing or {}).get('sheet') or []],
@@ -684,6 +688,18 @@ class Desk(QObject):
     @Slot(str, 'QVariantList')
     def markSheet(self, team, marks):
         self._act('mark', {'team': team, 'question': self._marking_id(), 'marks': [1 if m else 0 for m in marks]}, 'Sheet marked', then=self._reload_review)
+
+    @Slot(str, int)
+    def markLive(self, team, points):
+        """Mark a team's answer to the question in play (the Live tab), whichever question Teams & marking is on."""
+        self._act('mark', {'team': team, 'question': self._expected(), 'points': points}, 'Marked', then=self._reload_review)
+
+    @Slot(int, str)
+    def spotlightAnswer(self, question, team):
+        """Put a team's answer in the TV's spotlight (0: the question in play)."""
+        self.api.host('spotlight', {'question': question or self._expected(), 'team': team},
+                      lambda r: self.toast.emit(f'{r.get("name", "The team")}’s answer is on the TV', False),
+                      lambda e: self.toast.emit(e, True))
 
     def _marking_id(self):
         return self._review['question']['id'] if self._review else self._expected()

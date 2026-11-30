@@ -225,6 +225,8 @@ private fun TeamAnswers(vm: DeckViewModel, ui: DeckUi, m: uk.beermat.player.deck
                 OutlinedButton({ vm.mark(a, a.points - 1) }, enabled = !ui.busy) { Text("−1") }
                 OutlinedButton({ vm.mark(a, a.points + 1) }, enabled = !ui.busy) { Text("+1") }
             }
+            // Once answers close: the team's answer in the TV's spotlight.
+            if (m.canMark && a.answered) OutlinedButton({ vm.spotlight(a) }, enabled = !ui.busy, modifier = Modifier.padding(top = 6.dp).testTag("deckSpotlight")) { Text(t("📺 Show on TV")) }
         }
     }
 }

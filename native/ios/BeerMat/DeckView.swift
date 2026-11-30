@@ -179,14 +179,14 @@ struct DeckTeamAnswers: View {
     let marking: DeckMarking
     var body: some View {
         ForEach(marking.rows, id: \.team) { row in
-            DeckTeamAnswer(row: row, full: marking.full)
+            DeckTeamAnswer(row: row, full: marking.full, closed: marking.canMark)
         }
     }
 }
 
 struct DeckTeamAnswer: View {
     @EnvironmentObject var deck: DeckModel
-    let row: DeckAnswer, full: Int
+    let row: DeckAnswer, full: Int, closed: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -196,6 +196,8 @@ struct DeckTeamAnswer: View {
             }
             if row.answered { Text(row.answer.isEmpty ? "–" : row.answer) } else { Text(t(row.byHand ? "Marked by hand" : "No answer yet")).foregroundStyle(Brand.muted) }
             if row.canMark { DeckMarkButtons(row: row, full: full) }
+            // Once answers close: the team's answer in the TV's spotlight.
+            if closed && row.answered { Button(t("📺 Show on TV")) { deck.spotlight(row) }.buttonStyle(.bordered).controlSize(.small).disabled(deck.busy) }
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
     }
 }

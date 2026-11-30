@@ -513,7 +513,7 @@ function displayState(s) {
     const slide = s.slides.find(x => (at -= x.seconds * 1000) < 0) || s.slides[0];
     if ($('slideImage').getAttribute('src') !== slide.media) $('slideImage').src = slide.media;
   }
-  renderFastTrack(s.fastTrack); renderVarCheck(s.varCheck);
+  renderFastTrack(s.fastTrack); renderVarCheck(s.varCheck); renderAnswerSpotlight(s.answerSpotlight);
   // Team groups (groupBoard): each group's average, best first, above the leaderboard.
   $('groupBoard').hidden = !s.groups?.length;
   if (s.groups?.length) $('groupBoard').replaceChildren(element('li', t('Groups'), 'eyebrow'), ...s.groups.map(g => element('li', g.average === null ? g.name : `${g.name} · ${g.teams === 1 ? t('1 team · average {score}', {score: g.average}) : t('{n} teams · average {score}', {n: g.teams, score: g.average})}`, g.rank === 1 ? 'top' : '')));
@@ -587,6 +587,18 @@ function renderFastTrack(f) {
   $('firstDetail').textContent = t('Straight to first place!');
   box.hidden = false; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
   buzzSound(f.name, f.sound); clearTimeout(firstTimer); firstTimer = setTimeout(() => {box.hidden = true;}, 6000);
+}
+// A team's answer, put in the spotlight from a desk or phone deck once answers close (only one seen happening).
+let answerSpotlightSeen = null;
+function renderAnswerSpotlight(a) {
+  if (!a || a.id === answerSpotlightSeen) return;
+  const first = answerSpotlightSeen === null; answerSpotlightSeen = a.id; if (first && Date.now() + offset - a.at > 3000) return;
+  const box = $('firstPlace'); box.dataset.question = 'answer';
+  $('firstKind').textContent = t('📺 THEIR ANSWER'); $('firstName').textContent = a.name;
+  $('firstPhoto').replaceChildren(a.photo ? avatar(a.photo) : element('span', [...a.name][0].toUpperCase(), 'avatar first-initial'));
+  $('firstDetail').textContent = t('“{answer}”', {answer: a.answer || '—'});
+  box.hidden = false; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
+  playSound('reveal'); clearTimeout(firstTimer); clearTimeout(varTimer); firstTimer = setTimeout(() => {box.hidden = true;}, 7000);
 }
 // VAR Check: a ruling on a team's appeal fills the TV (only one seen happening): "VAR CHECK" over a drum roll while the
 // replay is checked, then the decision.

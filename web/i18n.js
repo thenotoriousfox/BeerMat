@@ -206,6 +206,11 @@ const T = {
   'OVERTURNED': ['DÉCISION ANNULÉE', 'DECISIÓN REVOCADA'],
   'DECISION STANDS': ['DÉCISION MAINTENUE', 'SE MANTIENE LA DECISIÓN'],
   'No change to the score': ['Le score ne change pas', 'El marcador no cambia'],
+  // A team's answer in the TV's spotlight, chosen from a desk or phone deck.
+  '📺 THEIR ANSWER': ['📺 LEUR RÉPONSE', '📺 SU RESPUESTA'],
+  '“{answer}”': ['« {answer} »', '«{answer}»'],
+  '📺 Show on TV': ['📺 Montrer à l’écran', '📺 Mostrar en la tele'],
+  '{team}’s answer is on the TV': ['La réponse de {team} est à l’écran', 'La respuesta de {team} sale en la tele'],
   // Nearest wins, closest without going over (notOver).
   'Your number (closest without going over)': ['Votre nombre (le plus proche sans dépasser)', 'Vuestro número (el más cercano sin pasarse)'],
   // Two-button Multiple choice (pair): the buttons' labels.

@@ -195,7 +195,9 @@ sheet: [{item, key}] | null, rows: [{team, name, answered, byHand, answer, point
 play, `answer` as words (the chosen letter, the word a snake spells…), a sheet's `items` and ticks; a row's `canMark` once
 that team has locked its answer in, or every row once answers close (the top-level `canMark`; never during a buzzer,
 bingo or clips game), when the phone overrules a mark with `POST /api/host/mark {team, question, points}` as the desk
-does. Settling at close leaves a hand mark alone: no nearest ranking or fixed speed bonus over it). Clips, songs, bingo calls and audio play from the laptop, so a phone asks the
+does. Once answers close, `POST /api/host/spotlight {question, team}` puts a team's answer in the TV's spotlight
+(409 while answers are open, for a secret round, or for a team that didn't answer); the TV's state has `answerSpotlight`
+`{id, question, team, name, photo, answer, at}` for 8 seconds. Settling at close leaves a hand mark alone: no nearest ranking or fixed speed bonus over it). Clips, songs, bingo calls and audio play from the laptop, so a phone asks the
 desk: `deck-command {action: callNumber|playClips|playClip|stopClips|playAudio|pauseAudio, value}` (409 with no desk
 open); the Qt desk (its `/api/events?…&desk=1` stream) carries it out. The desk takes a phone off with `deck/disconnect
 {id}`.

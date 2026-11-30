@@ -71,6 +71,9 @@ RowLayout {
                         Layout.fillWidth: true
                         Text { text: modelData.team; color: Theme.text; font.pixelSize: 15; font.weight: Font.Bold; Layout.fillWidth: true; elide: Text.ElideRight }
                         Text { text: `${modelData.points} pts`; color: Theme.goldHi; font.family: Theme.display; font.pixelSize: 16; font.weight: Font.Bold }
+                        // Once answers close: the team's answer in the TV's spotlight.
+                        DeskButton { objectName: "spotlightAnswer"; visible: view.canMark && modelData.submitted; text: "📺 Show on TV"; implicitHeight: 30
+                                     onClicked: desk.spotlightAnswer(view.marking.id || 0, answerCard.modelData.teamId) }
                     }
                     Text { visible: !view.isSheet; text: modelData.submitted ? (modelData.value || "(blank)") : modelData.byHand ? "(marked by hand)" : "(no answer)"
                            color: modelData.submitted ? Theme.text : Theme.muted; font.pixelSize: 15; wrapMode: Text.WordWrap; Layout.fillWidth: true }

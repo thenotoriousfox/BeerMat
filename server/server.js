@@ -882,7 +882,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     transaction(() => {
       for (const table of ['answers', 'drafts', 'deliveries', 'buzzes', 'agrees', 'go_wide', 'fifty', 'away', 'clip_plays', 'bingo_shouts', 'bingo_claims', 'bingo_calls', 'music_reactions', 'marking_log', 'var_checks', 'adjustments', 'device_ips', 'actions', 'questions', 'teams']) run(`DELETE FROM ${table}`);
       if (nextLibrary) {keepQuiz(library()); setMeta('library', {...nextLibrary, revision: library().revision + 1});}
-      setMeta('timer', null); setMeta('wheel', null); setMeta('board', null); setMeta('fastTrack', null); setMeta('event', token().slice(0, 12));
+      setMeta('timer', null); setMeta('wheel', null); setMeta('board', null); setMeta('fastTrack', null); setMeta('answerSpotlight', null); setMeta('event', token().slice(0, 12));
       setMeta('settings', {...settings(), title: title || nextLibrary?.title || library().title, ended: false, registrationOpen: true, displayMode: 'auto'});
     });
     for (const photo of photos) try {unlinkSync(path.join(mediaDir, path.basename(photo)));} catch {}
@@ -1047,7 +1047,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
       deskAway: awayNow(), nextStep: nextStep(board, recap), nextRound: nextRound(), rehearsal: rehearsalState(), settings: shownSettings(), sounds: soundPack(),
       board, recap, back: backStep(), teams: scores(true).map(t => ({...t})), question: publicQuestion(q, true), answers: rows('SELECT * FROM answers WHERE question=?', q?.id || 0)};
   }
-  const RELAY_ROUTES = new Set(['send', 'close', 'reveal', 'next', 'back', 'mark', 'buzz', 'board', 'recap', 'pause', 'resume', 'deck-command', 'var', 'settings', 'logout']);
+  const RELAY_ROUTES = new Set(['send', 'close', 'reveal', 'next', 'back', 'mark', 'buzz', 'board', 'recap', 'pause', 'resume', 'deck-command', 'var', 'spotlight', 'settings', 'logout']);
   // A session for executing relay commands, created when the relay starts.
   let relaySessionKey = null;
   function ensureRelaySession() {
@@ -1108,7 +1108,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
       }
     }
     return {protocol: PROTOCOL, serverTime: now(), build, rehearsal: !liveNow(), settings: shownSettings(), look: lookFor(latest()), sounds: soundPack(), event: getMeta('event', ''), view, question: publicQuestion(latest()), teams: board, reveal: board.length ? boardReveal() : null, recap: recapState(), wheel: getMeta('wheel', null), timer: getMeta('timer', null),
-      groups: groupScores(board), slides: slides(), fastTrack: fastTrackShown(), varCheck: varShown(), review: reviewData};
+      groups: groupScores(board), slides: slides(), fastTrack: fastTrackShown(), varCheck: varShown(), answerSpotlight: answerSpotlightShown(), review: reviewData};
   }
   // The Fast Track moment on the TV: a team jumping to first place fills the screen for a few seconds.
   // Progressive clues showing now: one at the start, one more every clueSeconds of answering time (a pause holds them).
@@ -1117,6 +1117,20 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     return Math.min(data.clues.length, 1 + Math.floor(Math.max(0, data.seconds * 1000 - left) / (data.clueSeconds * 1000)));
   }
   const fastTrackShown = () => {const f = getMeta('fastTrack', null); return f && now() - f.at < 8000 ? f : null;};
+  // A team's answer in the TV's spotlight, chosen from a desk or phone deck once answers close (never a secret round's).
+  const answerSpotlightShown = () => {const a = getMeta('answerSpotlight', null); return a && now() - a.at < 8000 ? a : null;};
+  function spotlightAnswer(body) {
+    const q = questionById(body.question); requireValue(q, 'Question not found', 404);
+    requireValue(!pending(q), 'Close answers before showing a team’s answer', 409);
+    requireValue(!secretQuestion(q), 'A secret round’s answers stay hidden until the quiz ends', 409);
+    const team = typeof body.team === 'string' && one("SELECT id,name,sound,photo,photo_status FROM teams WHERE id=? AND kind<>'device'", body.team);
+    requireValue(team, 'Team not found', 404);
+    const a = one('SELECT value FROM answers WHERE team=? AND question=? AND submitted IS NOT NULL', team.id, q.id);
+    requireValue(a, `${team.name} didn’t answer this question`, 409);
+    const shown = {id: (getMeta('answerSpotlight', null)?.id || 0) + 1, question: q.id, team: team.id, name: team.name, photo: publicPhoto(team), answer: shownAnswer(dataOf(q), a.value), at: now()};
+    setMeta('answerSpotlight', shown);
+    return shown;
+  }
 
   // ---- VAR Check: a team appeals its marking after a reveal; the quizmaster rules, and the TV shows the decision ----
   // How many appeals a team has left for question q (null: no limit): one a round counts the round's questions, one a
@@ -2289,6 +2303,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
         }
         // Fast Track: after a reveal, a team jumps into first place (one point clear of the leader), or spins the Fast
         // Track wheel for its prize.
+        if (p === '/api/host/spotlight') return send(200, spotlightAnswer(body));
         if (p === '/api/host/fasttrack') {
           const team = typeof body.team === 'string' && one("SELECT id,name,sound,photo,photo_status FROM teams WHERE id=? AND enabled=1 AND kind<>'device'", body.team);
           requireValue(team, 'Choose a team in the room', 404);

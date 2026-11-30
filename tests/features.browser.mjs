@@ -135,7 +135,7 @@ try {
   await phone.mouse.click(box.x + box.width * 0.1, box.y + box.height * 0.1); await phone.mouse.click(box.x + box.width * 0.9, box.y + box.height * 0.9);
   await phone.waitForFunction(() => document.querySelectorAll('#pinArea .tap').length === 2);
   await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
-  await host('close');
+  await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+4 points'); void placesQ;
   log('pinpoint with several places: a tap for each, points for each place found');
 
@@ -158,7 +158,7 @@ try {
   await phone.click('#submit'); await phone.waitForFunction(() => document.getElementById('message').textContent === 'Choose your stake first');
   await phone.click('.keypad.stake button:text-is("3")'); await phone.click('#submit');
   await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
-  await host('close');
+  await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+3 points · Staked 3');
   log('wager: the phone stakes before sending; a right answer wins the stake');
 
@@ -175,7 +175,7 @@ try {
   const boxes = phone.locator('#inputs .list-box input');
   await boxes.nth(0).fill('cymru'); await boxes.nth(1).fill('Wales'); await boxes.nth(2).fill('England');
   await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
-  await host('close');
+  await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+2 points');
   log('list answers: a box each, a point for each right one (Wales and Cymru count once)');
 
@@ -185,7 +185,7 @@ try {
   const selects = phone.locator('#inputs .pair-row select');
   await selects.nth(0).selectOption('Australia'); await selects.nth(1).selectOption('New Zealand'); await selects.nth(2).selectOption('Canada');
   await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
-  await host('close');
+  await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+1 point');
   log('matching pairs: a choice for each item, a point for each right pair');
 
@@ -195,7 +195,7 @@ try {
   const groups = phone.locator('#inputs .pair-row select');
   await groups.nth(0).selectOption('Fruit'); await groups.nth(1).selectOption('Vegetable'); await groups.nth(2).selectOption('Vegetable');
   await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
-  await host('close');
+  await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+2 points');
   log('sort into groups: a group for each item, a point for each right one');
 
@@ -206,7 +206,7 @@ try {
   for (let i = 0; i < 4; i++) {const item = (await rows.nth(i).textContent()).replace(/—|Group \d/g, '').trim(); await rows.nth(i).locator('select').selectOption(['Mercury', 'Mars'].includes(item) ? '1' : '2');}
   await phone.fill('#inputs input[name=link-0]', 'Planets'); await phone.fill('#inputs input[name=link-1]', 'Elements');
   await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
-  await host('close');
+  await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+5 points');
   log('link groups: both groups found, one link named (2 + 2 + 1)');
 
@@ -215,7 +215,7 @@ try {
   await phone.waitForFunction(() => document.getElementById('question').textContent === 'Name something in a kitchen.' && document.querySelector('#inputs input[name=answer-0]'));
   await phone.fill('#inputs input[name=answer-0]', 'refrigerator');
   await phone.click('#submit'); await phone.waitForFunction(() => /final answer/i.test(document.getElementById('draftStatus').textContent + document.getElementById('message').textContent));
-  await host('close');
+  await host('close'); await host('reveal', {question: (await host('state')).question.id}); // the phone's ✓/✗ waits for the TV's reveal
   await phone.waitForFunction(() => document.getElementById('resultPoints').textContent === '+3 points');
   log('survey: a typed answer scores what its survey answer is worth');
 
@@ -309,6 +309,15 @@ try {
   assert.equal((await host('state')).settings.varCheck, 'night', 'the desk sets the limit');
   await host('settings', {varCheck: 'round'}); await desk.click('[data-tab=live]');
   log('VAR Check: a team appeals from its phone after the reveal, the desk overturns it, the TV shows the decision');
+
+  // A team's answer in the TV's spotlight once answers close (as a desk's or phone deck's 📺 Show on TV sends it).
+  const owls = (await host('state')).teams.find(team => team.name === 'Owls');
+  await host('spotlight', {question: varQ.id, team: owls.id});
+  await tv.waitForFunction(() => document.getElementById('firstKind').textContent.includes('THEIR ANSWER'));
+  assert.equal(await tv.locator('#firstName').textContent(), 'Owls');
+  assert.equal(await tv.locator('#firstDetail').textContent(), '“Madird”');
+  await shot(tv, 'tv-answer-spotlight');
+  log('a team’s answer in the TV’s spotlight');
 
   await desk.locator('details.tools summary').click();
   await desk.selectOption('#flyType', 'letter'); await desk.click('#flyForm button');

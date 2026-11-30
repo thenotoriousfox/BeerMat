@@ -6,28 +6,28 @@ import './compat.js';
 import {$, element, readStorage, writeStorage} from './app.js';
 import {t, setLanguage, translatePage} from './i18n.js';
 
-let key = readStorage(‘beermat-deck’), state = null, busy = false, messageTimer, revealLength = new Map(), stream = null, deadlineTimer = null;
+let key = readStorage('beermat-deck'), state = null, busy = false, messageTimer, revealLength = new Map(), stream = null, deadlineTimer = null;
 const relay = window.__relay || null; // {keyId, token, base} when running through BeerMat Online’s relay
-const STEPS = {reveal: ‘Reveal next position’, revealFirst: ‘Reveal the leader’, revealSecond: ‘Reveal second place’, show: ‘Show leaderboard’, recap: ‘Reveal the secret round’,
-  recapAnswer: ‘Reveal the next secret answer’, recapResults: ‘Show the round’s results’, finish: ‘Finish quiz & reveal leaderboard’, round: ‘Start next round’, question: ‘Start next question’};
+const STEPS = {reveal: 'Reveal next position', revealFirst: 'Reveal the leader', revealSecond: 'Reveal second place', show: 'Show leaderboard', recap: 'Reveal the secret round',
+  recapAnswer: 'Reveal the next secret answer', recapResults: 'Show the round’s results', finish: 'Finish quiz & reveal leaderboard', round: 'Start next round', question: 'Start next question'};
 
 function say(text, error = false) {
-  $(‘message’).textContent = text; $(‘message’).classList.toggle(‘error’, error);
-  clearTimeout(messageTimer); messageTimer = setTimeout(() => {$(‘message’).textContent = ‘’;}, error ? 7000 : 4000);
+  $('message').textContent = text; $('message').classList.toggle('error', error);
+  clearTimeout(messageTimer); messageTimer = setTimeout(() => {$('message').textContent = '';}, error ? 7000 : 4000);
 }
 async function call(route, body = {}) {
-  if (relay && route.startsWith(‘host/’)) {
+  if (relay && route.startsWith('host/')) {
     // Through the relay: commands are queued on BeerMat Online for the laptop to pick up.
-    const response = await fetch(`${relay.base}/relay/${relay.keyId}/command`, {method: ‘POST’,
-      headers: {‘Content-Type’: ‘application/json’}, body: JSON.stringify({token: relay.token, route: route.slice(5), body}), signal: AbortSignal.timeout(10000)});
+    const response = await fetch(`${relay.base}/relay/${relay.keyId}/command`, {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: relay.token, route: route.slice(5), body}), signal: AbortSignal.timeout(10000)});
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(t(data.error || ‘Something went wrong’));
+    if (!response.ok) throw Error(t(data.error || 'Something went wrong'));
     return data;
   }
-  const response = await fetch(‘/api/’ + route, {method: ‘POST’, headers: {‘Content-Type’: ‘application/json’, ...(key && {Authorization: ‘Bearer ‘ + key})}, body: JSON.stringify(body), signal: AbortSignal.timeout(10000)});
+  const response = await fetch('/api/' + route, {method: 'POST', headers: {'Content-Type': 'application/json', ...(key && {Authorization: 'Bearer ' + key})}, body: JSON.stringify(body), signal: AbortSignal.timeout(10000)});
   const data = await response.json().catch(() => ({}));
-  if ((response.status === 401 || response.status === 403) && route.startsWith(‘host/’)) {signedOut(t(‘The desk has taken this phone off. Sign in again to host.’)); throw Error(‘’);}
-  if (!response.ok) throw Error(t(data.error || ‘Something went wrong’));
+  if ((response.status === 401 || response.status === 403) && route.startsWith('host/')) {signedOut(t('The desk has taken this phone off. Sign in again to host.')); throw Error('');}
+  if (!response.ok) throw Error(t(data.error || 'Something went wrong'));
   return data;
 }
 // One thing at a time, as on the desk: a double tap can’t skip a question.
@@ -35,14 +35,14 @@ async function act(fn, done) {
   if (busy) return; busy = true; render();
   try {await fn(); if (done) say(done); await refresh();} catch (e) {if (e.message) say(e.message, true);} finally {busy = false; render();}
 }
-const host = (route, body) => call(‘host/’ + route, body);
+const host = (route, body) => call('host/' + route, body);
 
 // ---- signing in ----
 async function start() {
   // Relay mode: already authenticated through BeerMat Online, no sign-in needed.
   if (relay) {
     if (await refresh(true)) return run();
-    say(t('The laptop isn't relaying yet. It may take a few seconds — try refreshing.'), true);
+    say(t('The laptop isn’t relaying yet. It may take a few seconds — try refreshing.'), true);
     $('signIn').hidden = true; $('deck').hidden = true;
     return;
   }
@@ -188,6 +188,8 @@ function render() {
           button('−1', () => mark(row, row.points - 1)), button('+1', () => mark(row, row.points + 1)));
         li.append(buttons);
       }
+      // Once answers close: the team's answer in the TV's spotlight.
+      if (marking.canMark && row.answered) li.append(button(t('📺 Show on TV'), () => act(() => host('spotlight', {team: row.team, question: question.id}), t('{team}’s answer is on the TV', {team: row.name}))));
       return li;
     }));
     $('controls').replaceChildren(...[
