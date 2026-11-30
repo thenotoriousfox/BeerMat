@@ -86,6 +86,27 @@ test('a second desk on the account finds the first through BeerMat Online and ta
   } finally {await done();}
 });
 
+test('a laptop that opened signed out checks in as soon as it signs in, without restarting', async () => {
+  const {laptop, api, done} = await setup();
+  try {
+    const bar = await laptop('bar');
+    const me = await api('POST', '/v1/accounts', {email: 'host@example.com', password: 'correct horse battery', displayName: 'Dan'});
+    // Its first check-ins happen signed out (they end at once, sending nothing)…
+    assert.equal((await bar.host('link')).signedIn, false); assert.equal((await bar.host('link')).signedIn, false);
+    // …and signing in later still puts it on the account's list.
+    assert.equal((await bar.host('online/signin', {email: 'host@example.com', password: 'correct horse battery'})).signedIn, true);
+    await bar.host('link');
+    assert.deepEqual((await api('GET', '/v1/me/desks', null, me.token)).desks.map(d => d.title), ['Tuesday quiz']);
+    // BeerMat Online forgets the sign-in (a password reset signs every device out): the desk says so until it signs in.
+    await api('DELETE', '/v1/sessions', null, JSON.parse(bar.quiz.db.prepare("SELECT value FROM metadata WHERE key='onlineSession'").get().value).token);
+    await bar.host('link');
+    const out = (await bar.host('state')).link;
+    assert.deepEqual([out.signedIn, out.signedOut?.email], [false, 'host@example.com']);
+    await bar.host('online/signin', {email: 'host@example.com', password: 'correct horse battery'});
+    assert.equal((await bar.host('state')).link.signedOut, null);
+  } finally {await done();}
+});
+
 test('the quizmaster link answers only signed-in desks, phones and TVs; never the players’ routes', async () => {
   const {laptop, done} = await setup();
   try {

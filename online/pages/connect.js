@@ -36,18 +36,32 @@ async function start() {
     if (!laptops.length) return say('No quiz laptop is open on your account. Open BeerMat on the laptop, signed in to BeerMat Online.');
     choices($('laptops'), laptops, async laptop => {
       try {
-        // Try the laptop directly first (quiz Wi-Fi or LAN); fall back to the relay through BeerMat Online.
-        const base = await reachable(laptop);
-        if (base) {
+        // The laptop directly (quiz Wi-Fi or LAN), else the relay through BeerMat Online, else its quizmaster link last:
+        // a tunnel can fail where the relay works (a laptop's own Cloudflare setup answered it with 404s).
+        const direct = async base => {
           const {ticket} = await api('POST', '/v1/desk-tickets', {venueKey: laptop.venueKey, role: 'deck'}, token);
-          return location.href = `${base}/deck#ticket=${ticketParam(ticket)}`;
-        }
-        // The laptop isn’t directly reachable: use the relay (commands and state go through BeerMat Online).
-        const {keyId, token: relayToken} = await api('POST', '/v1/relay/connect', {venueKey: laptop.venueKey}, token);
-        location.href = `/relay-deck#keyId=${encodeURIComponent(keyId)}&token=${encodeURIComponent(relayToken)}`;
+          location.href = `${base}/deck#ticket=${ticketParam(ticket)}`;
+        };
+        const base = await reachable(laptop, {lanOnly: true});
+        if (base) return direct(base);
+        let relayed;
+        try {relayed = await api('POST', '/v1/relay/connect', {venueKey: laptop.venueKey}, token);}
+        catch (e) {if (laptop.link) return direct(laptop.link); throw e;}
+        location.href = `/relay-deck#keyId=${encodeURIComponent(relayed.keyId)}&token=${encodeURIComponent(relayed.token)}`;
       } catch (e) {say(e.message, true);}
     });
   } catch (e) {if (e.status === 401) {store(SESSION, null); return signIn();} say(e.message, true);}
 }
 $('signOut').onclick = () => {store(SESSION, null); signIn();};
+
+// Saved to the phone's home screen, it opens like an app (connect.webmanifest). Android offers its own Install, which
+// this button starts; an iPhone only has Share → Add to Home Screen, so it says so. Nothing once it's installed.
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (!installed && !pairing) {
+  let offer = null;
+  addEventListener('beforeinstallprompt', e => {e.preventDefault(); offer = e; $('install').hidden = $('installButton').hidden = false;});
+  $('installButton').onclick = async () => {if (!offer) return; offer.prompt(); await offer.userChoice.catch(() => null); offer = null; $('install').hidden = true;};
+  addEventListener('appinstalled', () => {$('install').hidden = true;});
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) $('install').hidden = $('installHint').hidden = false;
+}
 start();

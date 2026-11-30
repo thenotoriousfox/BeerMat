@@ -426,7 +426,7 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
   const appOrigins = ['capacitor://localhost', 'http://localhost', 'https://localhost', ...allowedOrigins];
   const headers = req => ({'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
     ...(appOrigins.includes(req.headers.origin) ? {'Access-Control-Allow-Origin': req.headers.origin, 'Vary': 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE'} : {})});
-  const staticTypes = {'.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json'};
+  const staticTypes = {'.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json'};
 
   async function handle(req, res) {
     const send = (status, data) => {res.writeHead(status, headers(req)); res.end(JSON.stringify(data));};
@@ -448,7 +448,7 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
       // BeerMat's logos and font, for the web app and the admin console.
       if (method === 'GET' && p.startsWith('/brand/')) {
         const name = p.slice(7), file = path.join(here, '..', 'brand', name);
-        check(/^(mark|logo|logo-stacked|wordmark|mark-print|logo-print)\.svg$|^fredoka\.woff2$|^logo-email\.png$/.test(name) && existsSync(file), 'Not found', 404);
+        check(/^(mark|logo|logo-stacked|wordmark|mark-print|logo-print)\.svg$|^fredoka\.woff2$|^logo-email\.png$|^app-icon-(180|192|512|maskable-512)\.png$/.test(name) && existsSync(file), 'Not found', 404);
         res.writeHead(200, {'Content-Type': staticTypes[path.extname(name)], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'max-age=86400'});
         return res.end(readFileSync(file));
       }
@@ -456,7 +456,7 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
       // And the quizmaster's devices: a TV signing in (/tv) and a phone approving it or running the quiz (/connect).
       // Both may try a laptop's own address on the device's network (connect-src http:) before its quizmaster link.
       const pageFiles = {'/verify': 'verify.html', '/reset': 'reset.html', '/tv': 'tv.html', '/connect': 'connect.html', '/pages/pages.js': 'pages.js', '/pages/pages.css': 'pages.css',
-        '/pages/link.js': 'link.js', '/pages/tv.js': 'tv.js', '/pages/connect.js': 'connect.js', '/pages/qr.js': path.join('..', '..', 'web', 'qr.js')};
+        '/pages/link.js': 'link.js', '/pages/tv.js': 'tv.js', '/pages/connect.js': 'connect.js', '/connect.webmanifest': 'connect.webmanifest', '/pages/qr.js': path.join('..', '..', 'web', 'qr.js')};
       if (method === 'GET' && pageFiles[p]) {
         const file = path.join(pagesDir, pageFiles[p]);
         res.writeHead(200, {'Content-Type': staticTypes[path.extname(file)], 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',

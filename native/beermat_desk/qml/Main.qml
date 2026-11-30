@@ -247,6 +247,10 @@ ApplicationWindow {
                     Pill { visible: !!desk.updates.latest; text: "Update: " + desk.updates.latest; tone: Theme.gold
                            TapHandler { onTapped: window.workspace = window.workspaces.findIndex(w => w.name === "Settings") }
                            HoverHandler { cursorShape: Qt.PointingHandCursor } }
+                    // BeerMat Online signed this laptop out (link.py signedOut): to its sign-in, until it signs in again.
+                    Pill { objectName: "signedOutPill"; visible: !!desk.link.signedOut.at; text: "Signed out of BeerMat Online: sign in again"; tone: Theme.bad; strong: true
+                           TapHandler { onTapped: { venueWorkspace.tab = 1; window.workspace = window.workspaces.findIndex(w => w.name === "Venue & network") } }
+                           HoverHandler { cursorShape: Qt.PointingHandCursor } }
                     // Running another laptop's quiz from here (link.py).
                     Pill { objectName: "remotePill"; visible: !!desk.link.remote.name; text: (desk.link.lost ? "Finding " : "On ") + (desk.link.remote.name || "") + (desk.link.lost ? " again…" : ""); tone: desk.link.lost ? Theme.bad : Theme.gold; strong: true }
                     DeskButton { visible: !!desk.link.remote.name; text: "Back to this laptop's quiz"; onClicked: desk.link.leave() }
@@ -268,7 +272,7 @@ ApplicationWindow {
                 QuizzesWorkspace { objectName: "quizzes"; onOpenQuiz: openQuiz.open(); onOpenWebDesk: window.openWebDesk()
                                    onShareQuiz: window.openQuizLibrary(1); onBrowseLibrary: window.openQuizLibrary(0) }
                 TeamsWorkspace { view: window.view }
-                VenueWorkspace { objectName: "venue" }
+                VenueWorkspace { id: venueWorkspace; objectName: "venue" }
                 LibraryWorkspace { id: libraryWorkspace; objectName: "library" }
                 SettingsWorkspace { view: window.view; onOpenWebDesk: window.openWebDesk(); onSwapScreens: window.swapScreens()
                                     onOpenLibrary: (tab) => { libraryWorkspace.tab = tab; window.workspace = window.workspaces.findIndex(w => w.name === "Library") } }

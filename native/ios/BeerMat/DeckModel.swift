@@ -6,8 +6,8 @@ enum DeckStage { case find, code, run }
 
 /// Run the night: this phone hosting the quiz on the laptop, beside the Qt desk (the deck routes in server.js), as
 /// DeckViewModel.kt in the Android app. Signed in to BeerMat Online, it finds the laptop through the account (venue
-/// Wi-Fi often keeps devices apart): its address on this network if it answers, else its quizmaster link, with a
-/// ticket for it. Without the account, on BeerMat's quiz Wi-Fi, with the code the desk shows. Then it does what the
+/// Wi-Fi often keeps devices apart): its address on this network if it answers (with a ticket for it), else the
+/// relay through BeerMat Online. Without the account, on BeerMat's quiz Wi-Fi, with the code the desk shows. Then it does what the
 /// desk's Next, Close and Reveal do. Clips, songs and audio play from the laptop: the phone asks the desk.
 @MainActor
 final class DeckModel: ObservableObject {
@@ -78,28 +78,33 @@ final class DeckModel: ObservableObject {
         }
     }
 
-    /// One of the account’s laptops: its address on this network if it answers, else its quizmaster link, else the relay.
+    /// One of the account’s laptops: its address on this network if it answers, else the relay through BeerMat Online,
+    /// else its quizmaster link last (a tunnel can fail where the relay works).
     func open(_ laptop: [String: Any]) {
         laptops = []
         work {
             let addresses = laptop["addresses"] as? [String] ?? []
-            let link = laptop.str("link")
-            let base = await Self.firstQuiz(addresses)?.0 ?? (link.hasPrefix("https://") ? link : nil)
             guard let client = self.online?.client else { return }
-            // Relay through BeerMat Online when the laptop isn’t directly reachable.
-            if base == nil {
-                let r = try await client.relayConnect(venueKey: laptop.str("venueKey"))
-                let rs = RelayServer(base: client.baseUrl, keyId: r.str("keyId"), token: r.str("token"))
-                self.relay = rs; self.server = nil; self.title = laptop.str("title")
-                self.key = rs.token
-                self.run()
-                return
+            if let lan = await Self.firstQuiz(addresses)?.0 { return try await self.direct(laptop, lan, client) }
+            let r: [String: Any]
+            do { r = try await client.relayConnect(venueKey: laptop.str("venueKey")) } catch {
+                let link = laptop.str("link")
+                guard link.hasPrefix("https://") else { throw error }
+                return try await self.direct(laptop, link, client)
             }
-            let s = try QuizServer(base!)
-            self.server = s; self.relay = nil; self.address = s.base; self.title = laptop.str("title")
-            let ticket = try await client.deckTicket(venueKey: laptop.str("venueKey"))
-            self.signedIn(try await s.deckLogin(name: self.name, ticket: ticket))
+            let rs = RelayServer(base: client.baseUrl, keyId: r.str("keyId"), token: r.str("token"))
+            self.relay = rs; self.server = nil; self.title = laptop.str("title")
+            self.key = rs.token
+            self.run()
         }
+    }
+
+    /// Signed in to the laptop at `base` with a ticket from BeerMat Online.
+    private func direct(_ laptop: [String: Any], _ base: String, _ client: OnlineClient) async throws {
+        let s = try QuizServer(base)
+        self.server = s; self.relay = nil; self.address = s.base; self.title = laptop.str("title")
+        let ticket = try await client.deckTicket(venueKey: laptop.str("venueKey"))
+        self.signedIn(try await s.deckLogin(name: self.name, ticket: ticket))
     }
 
     /// The laptop at `address`: a ticket from BeerMat Online if this account may host there, else the desk's code.

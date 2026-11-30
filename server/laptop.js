@@ -6,7 +6,7 @@
 // (Windows' Mobile Hotspot, kept off the internet by Windows Filtering Platform filters, so it asks for administrator
 // approval once per start), which always has a password.
 import {execFile, spawn} from 'node:child_process';
-import {copyFileSync, existsSync, mkdtempSync, rmSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {QuizError, requireValue} from './model.js';
@@ -54,8 +54,16 @@ export function createLaptop({root, run = exec, tunnel: launch = startTunnel, cl
   process.once('exit', () => {tunnel?.child.kill(); link?.child.kill();});
   const online = () => tunnel ? {url: tunnel.url, ready: tunnel.ready} : null;
   // A quick tunnel to this laptop's `port`; `changed` when it's ready or has ended, `ended(error)` once it has.
+  // BeerMat's own cloudflared config: without one, cloudflared reads the laptop's ~/.cloudflared/config.yml, whose
+  // ingress rules (a catch-all 404 for a named tunnel of someone's own) then answer every request to the quick tunnel.
+  // cloudflared refuses an empty file, hence the one harmless setting.
+  function tunnelConfig() {
+    const file = path.join(os.tmpdir(), `beermat-cloudflared-${process.pid}.yml`);
+    if (!existsSync(file)) writeFileSync(file, 'no-autoupdate: true\n');
+    return file;
+  }
   function openTunnel(port, changed, ended) {
-    const child = launch(tool(), ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`]), mine = {child, url: '', ready: false, log: ''};
+    const child = launch(tool(), ['tunnel', '--config', tunnelConfig(), '--no-autoupdate', '--url', `http://127.0.0.1:${port}`]), mine = {child, url: '', ready: false, log: ''};
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', text => {
       mine.log = (mine.log + text).slice(-4000);
