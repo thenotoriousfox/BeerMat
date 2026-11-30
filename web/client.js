@@ -598,7 +598,7 @@ function renderAnswerSpotlight(a) {
   $('firstPhoto').replaceChildren(a.photo ? avatar(a.photo) : element('span', [...a.name][0].toUpperCase(), 'avatar first-initial'));
   $('firstDetail').textContent = t('“{answer}”', {answer: a.answer || '—'});
   box.hidden = false; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
-  playSound('reveal'); clearTimeout(firstTimer); clearTimeout(varTimer); firstTimer = setTimeout(() => {box.hidden = true;}, 7000);
+  buzzSound(a.name, a.sound); clearTimeout(firstTimer); clearTimeout(varTimer); firstTimer = setTimeout(() => {box.hidden = true;}, 7000);
 }
 // VAR Check: a ruling on a team's appeal fills the TV (only one seen happening): "VAR CHECK" over a drum roll while the
 // replay is checked, then the decision.

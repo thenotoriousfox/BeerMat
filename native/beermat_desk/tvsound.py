@@ -421,9 +421,10 @@ class TvSound(QObject):
             self.play('reveal')
             overturned = s['varCheck'].get('status') == 'overturned'
             QTimer.singleShot(3000, lambda: self.play('correct' if overturned else 'wrong'))
-        # A team's answer in the spotlight (chosen from a desk or phone deck): the reveal sound, as the browser TV.
+        # A team's answer in the spotlight (chosen from a desk or phone deck): the team's buzzer, as every spotlight.
         if heard['answerSpotlight'] is not None and heard['answerSpotlight'] != before['answerSpotlight']:
-            self.play('reveal')
+            spot = s.get('answerSpotlight') or {}
+            self.buzz(spot.get('name', ''), spot.get('sound'))
         jingle = ''
         if q and q.get('id') != before['id'] and q.get('live'):
             if q.get('round') and q['round'] != before['round'] and self.play('startRound'):

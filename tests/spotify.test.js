@@ -27,7 +27,12 @@ function fakeSpotify() {
       return json(200, {access_token: `access-${state.tokens}`, expires_in: 3600, refresh_token: `refresh-${state.tokens}`, scope: 'streaming user-modify-playback-state'});
     }
     if (url.pathname === '/v1/me') return json(200, {display_name: 'Quiz Host'});
-    if (url.pathname === '/v1/me/player/devices') return json(200, {devices: [{id: 'tv', name: 'Living room TV', type: 'TV', is_active: false}, {id: 'laptop', name: state.laptop, type: 'Computer', is_active: !state.idle}]});
+    if (url.pathname === '/v1/me/player/devices') return json(200, {devices: [{id: 'tv', name: 'Living room TV', type: 'TV', is_active: false}, {id: 'laptop', name: state.laptop, type: 'Computer', is_active: !state.idle, ...state.player && {volume_percent: state.player.volume}}]});
+    // A player that says where it is (state.player): the Windows app can start a song at 0:00 whatever it was asked.
+    if (state.player && req.method === 'GET' && url.pathname === '/v1/me/player') return json(200, {device: {id: 'laptop', volume_percent: state.player.volume}, item: {id: state.player.track}, progress_ms: state.player.at, is_playing: true});
+    if (state.player && url.pathname === '/v1/me/player/play') {const b = JSON.parse(body); state.player.track = b.uris[0].split(':').pop(); state.player.at = state.player.ignoresStart ? 0 : b.position_ms;}
+    if (state.player && url.pathname === '/v1/me/player/seek') state.player.at = Number(url.searchParams.get('position_ms'));
+    if (state.player && url.pathname === '/v1/me/player/volume') state.player.volume = Number(url.searchParams.get('volume_percent'));
     // idle: the Spotify app open but not in use, so Spotify plays only when asked for a player by name.
     if (url.pathname.startsWith('/v1/me/player/') && state.idle && !url.searchParams.get('device_id')) return json(404, {error: {status: 404, message: 'Player command failed: No active device found', reason: 'NO_ACTIVE_DEVICE'}});
     // A player that has gone (its app closed): Spotify doesn't know its id any more.
@@ -238,6 +243,29 @@ test('a clip through Spotify Connect is checked over D-Bus: the song, at its sta
   r = await run({plays: true, at: 0});
   assert.equal(r.there, false, 'the song from 0:00, not the start time: not there');
 });
+
+test('without the app over D-Bus (Windows): a clip is moved to its start time, at full volume, and the quizmaster’s comes back', () => fixture(async ctx => {
+  const {call, fake} = ctx; await connect(ctx);
+  fake.state.player = {volume: 40, track: '', at: 0, ignoresStart: true};
+  const steps = () => fake.log.filter(l => /\/me\/player\/(play|seek|volume|pause)/.test(l.path)).map(l => l.path.replace('/v1/me/player/', '').replace(/&?device_id=laptop/, '').replace(/\?$/, ''));
+  const settled = async n => {for (let i = 0; i < 100 && steps().length < n; i++) await new Promise(r => setTimeout(r, 20));};
+  const audio = await call('host/open', {text: 'Name the artist', type: 'audio', seconds: 30, points: 1, answer: 'Queen', clip: {spotify: `spotify:track:${id(3)}`, start: 42, seconds: 12}});
+  await call('host/spotify/play', {question: audio.id});
+  await settled(4);
+  assert.deepEqual(steps(), ['volume?volume_percent=0', 'play', 'seek?position_ms=42000', 'volume?volume_percent=100'], 'silent, played, moved to the start time, then full');
+  assert.deepEqual([fake.state.player.at, fake.state.player.volume], [42000, 100]);
+  await call('host/spotify/pause');
+  assert.deepEqual(steps().slice(4), ['pause', 'volume?volume_percent=40'], 'the quizmaster’s volume back after the clip');
+
+  // Full volume off: the clip still starts where it should, at the quizmaster's own volume.
+  await call('host/spotify/full-volume', {on: false}); fake.log.length = 0;
+  await call('host/spotify/play', {question: audio.id}); await settled(4);
+  assert.deepEqual(steps(), ['volume?volume_percent=0', 'play', 'seek?position_ms=42000', 'volume?volume_percent=40']);
+  // A player that does start at the start time isn't moved.
+  fake.state.player.ignoresStart = false; fake.log.length = 0;
+  await call('host/spotify/play', {question: audio.id}); await settled(3); await new Promise(r => setTimeout(r, 400));
+  assert.deepEqual(steps(), ['volume?volume_percent=0', 'play', 'volume?volume_percent=40']);
+}));
 
 test('Build quiz previews a track from its start point on the chosen player, for the desk only', () => fixture(async ctx => {
   const {call, fake} = ctx; await connect(ctx);
