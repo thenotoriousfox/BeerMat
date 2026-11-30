@@ -6,7 +6,9 @@ import {mkdtempSync, rmSync} from 'node:fs'; import assert from 'node:assert/str
 import {createService} from '../online/service.js';
 import {chromium} from 'playwright';
 const dir = mkdtempSync(path.join(os.tmpdir(), 'admin-e2e-'));
-const sent = [], service = createService({database: path.join(dir, 'o.sqlite'), publicUrl: 'https://beermat.test', mail: async m => {sent.push(m);}}); await new Promise(r => service.server.listen(0, '127.0.0.1', r));
+const sent = [], service = createService({database: path.join(dir, 'o.sqlite'), publicUrl: 'https://beermat.test', mail: async m => {sent.push(m);},
+  // Google Drive, faked: one shared quiz file.
+  fetchImpl: async url => new Response(JSON.stringify({title: 'Monday Night Quiz — 30 November 2026', rounds: [{id: 'r1', title: 'Round one', questions: [{id: 'q1', text: 'Capital of Wales?', type: 'text', seconds: 30, points: 1, answer: 'Cardiff'}]}]}), {headers: {'Content-Type': 'application/json'}})}); await new Promise(r => service.server.listen(0, '127.0.0.1', r));
 const online = `http://127.0.0.1:${service.server.address().port}`;
 const j = async (route, method, body, token) => (await fetch(online + route, {method, headers: {'Content-Type': 'application/json', ...(token && {Authorization: 'Bearer ' + token})}, ...(body && {body: JSON.stringify(body)})})).json();
 const password = 'correct horse battery';
@@ -40,6 +42,17 @@ await page.waitForFunction(() => /Run by Landlord/.test(document.getElementById(
 await page.waitForFunction(() => document.getElementById('toast').textContent === 'Operator linked');
 assert.ok(await toastOnTop(), 'Operator linked shows above the venue dialog');
 console.log('PASS: linking an operator’s account shows them as running the venue, and says so');
+
+// Quizzes: one of BeerMat's own from a Google Drive link, under a title without the night's date.
+await page.locator('#venueDialog [data-close]').first().click();
+await page.locator('.tabs button[data-tab=quizzes]').click();
+await page.fill('#quizDrive', 'https://drive.google.com/file/d/173hyIPVfFooFa9BZwIo8nq7-YADtwApA/view?usp=drivesdk');
+await page.fill('#quizTitle', 'Monday Night Quiz');
+await page.locator('#quizAdd button.primary').click();
+await page.waitForFunction(() => document.getElementById('toast').textContent === 'Added to the library');
+await page.locator('#quizCards', {hasText: 'Monday Night Quiz'}).waitFor();
+assert.equal(await page.locator('#quizDrive').inputValue(), '', 'the form is cleared');
+console.log('PASS: a quiz from a Google Drive link goes into the library under the title given');
 
 assert.deepEqual(errors, [], 'no JavaScript errors');
 await browser.close(); await service.close(); rmSync(dir, {recursive: true, force: true}); process.exit(0);

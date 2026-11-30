@@ -411,6 +411,21 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
     'INSERT INTO shared_quizzes(id,title,description,venue,venue_key,quiz,bytes,rounds,questions,formats,outline,created,status,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     quizId, checked.title, checked.description, venue, venueKey, JSON.stringify(checked.quiz), checked.bytes, checked.rounds, checked.questions,
     JSON.stringify(checked.formats), JSON.stringify(quizOutline(checked.quiz)), now(), status, status === 'approved' ? now() : null);
+  // A quiz file on Google Drive, shared as "Anyone with the link": BeerMat Online downloads it itself, so an admin can
+  // add a quiz from a phone without saving the file first.
+  async function driveQuiz(link) {
+    const found = /^https:\/\/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?(?:[^#]*&)?id=|uc\?(?:[^#]*&)?id=)([\w-]{20,})/.exec(String(link || '').trim());
+    check(found, 'Paste a Google Drive file link (drive.google.com/file/d/…)');
+    let response;
+    try {response = await fetchImpl(`https://drive.usercontent.google.com/download?id=${found[1]}&export=download&confirm=t`, {signal: AbortSignal.timeout(60000)});}
+    catch {check(false, 'Google Drive didn’t answer. Try again.', 502);}
+    // A file not shared with everyone comes back as Google's sign-in page.
+    check(response.ok && !/text\/html/.test(response.headers.get('content-type') || ''), 'Google Drive didn’t hand over that file: share it as “Anyone with the link”, then try again');
+    check(Number(response.headers.get('content-length') || 0) <= QUIZ_LIMITS.bytes, 'That file is too big for a quiz', 413);
+    const data = Buffer.from(await response.arrayBuffer());
+    check(data.length <= QUIZ_LIMITS.bytes, 'That file is too big for a quiz', 413);
+    try {return JSON.parse(data.toString('utf8'));} catch {check(false, 'That Drive file isn’t a BeerMat quiz file');}
+  }
   const quizRow = quizId => one('SELECT q.*, v.name venue_name FROM shared_quizzes q LEFT JOIN venues v ON v.id=q.venue WHERE q.id=?', quizId);
   const sharedQuiz = quizId => {const q = quizRow(quizId); check(q && !q.removed, 'That quiz isn’t in the library any more', 404); return q;};
   const sharedBuzzer = buzzerId => {const b = one('SELECT * FROM shared_buzzers WHERE id=? AND removed IS NULL', buzzerId); check(b, 'That buzzer isn’t in the library any more', 404); return b;};
@@ -991,7 +1006,10 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
       // BeerMat's own quizzes, added by an admin: checked as a venue's is, straight into the library.
       if (method === 'POST' && p === '/v1/admin/quizzes') {
         admin();
-        const checked = checkedQuiz(input.quiz, input.description), quizId = 'q-' + randomBytes(5).toString('hex');
+        const quiz = input.drive !== undefined ? await driveQuiz(input.drive) : input.quiz;
+        // A title given here replaces the file's (a quiz saved on the night carries its date).
+        if (input.title && quiz && typeof quiz === 'object') quiz.title = text(input.title, 120, {name: 'Title'});
+        const checked = checkedQuiz(quiz, input.description), quizId = 'q-' + randomBytes(5).toString('hex');
         storeQuiz(quizId, checked, {venueKey: 'beermat', status: 'approved'});
         return send(201, quizOut(quizRow(quizId)));
       }
