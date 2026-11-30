@@ -9,8 +9,8 @@ from pathlib import Path
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('BEERMAT_MUTE', '1')   # tests make the TV's sounds without playing them aloud
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import QObject, Property, Signal, Slot, qInstallMessageHandler, QtMsgType   # noqa: E402
-from PySide6.QtGui import QGuiApplication                                                     # noqa: E402
+from PySide6.QtCore import QObject, Property, Qt, Signal, Slot, qInstallMessageHandler, QtMsgType   # noqa: E402
+from PySide6.QtGui import QGuiApplication, QKeyEvent                                          # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine                                               # noqa: E402
 from PySide6.QtQuick import QQuickWindow                                                      # noqa: E402,F401  (window type)
 
@@ -45,6 +45,10 @@ class FakeDesk(QObject):
     @Slot()
     def stopLan(self):
         self.stopped = True
+
+    @Slot(str, str, str)
+    def startWifi(self, card, ssid, password):
+        self.started = (ssid, password)
 
 
 def windows(isolation, **running):
@@ -120,6 +124,28 @@ class NetworkViewTest(unittest.TestCase):
         self.desk.stopped = False
         self.view.findChild(QObject, 'stopLan').clicked.emit()
         self.assertTrue(self.desk.stopped)
+
+    def test_what_the_quizmaster_types_stays_while_the_status_reloads(self):
+        # The desk reloads the network status every few seconds; the quiz Wi-Fi's name and password must keep what's
+        # being typed, not jump back to the saved name and an empty password before Start is pressed.
+        off = windows(None)
+        off['joinSsid'] = 'BeerMat'
+        off['laptop']['wifi'] = {**off['laptop']['wifi'], 'running': None, 'cards': [{'id': 'wifi', 'name': 'Wi-Fi'}], 'pick': 'wifi'}
+        CASES['windows-off'] = off
+        self.show('windows-off')
+        name, password = (self.view.findChild(QObject, n) for n in ('wifiName', 'wifiPassword'))
+        self.assertEqual(name.property('text'), 'BeerMat')
+        for field, typed in ((name, 'Owls Quiz'), (password, 'pints please')):
+            field.forceActiveFocus(); field.selectAll()
+            for ch in typed:                         # real key presses, as typing does (setting text would break the binding)
+                for kind in (QKeyEvent.Type.KeyPress, QKeyEvent.Type.KeyRelease):
+                    QGuiApplication.sendEvent(self.window, QKeyEvent(kind, 0, Qt.KeyboardModifier.NoModifier, ch))
+            app.processEvents()
+        self.assertEqual((name.property('text'), password.property('text')), ('Owls Quiz', 'pints please'))
+        self.show('windows-off')                     # the status reloads, as desk.loadNetwork does
+        self.assertEqual((name.property('text'), password.property('text')), ('Owls Quiz', 'pints please'))
+        self.view.findChild(QObject, 'startWifi').clicked.emit()
+        self.assertEqual(self.desk.started, ('Owls Quiz', 'pints please'))
 
 
 if __name__ == '__main__':
