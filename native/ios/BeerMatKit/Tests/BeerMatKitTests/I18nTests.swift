@@ -13,8 +13,11 @@ final class I18nTests: XCTestCase {
         p.arguments = ["node", "-e", "import('./web/i18n.js').then(m => console.log(JSON.stringify(m.translations)))"]
         p.currentDirectoryURL = root; p.standardOutput = output
         do { try p.run() } catch { throw XCTSkip("Node.js is needed for this test") }
+        // Read before waiting: node can't exit while its output fills the pipe (64 KB), so waiting first hung once the
+        // dictionary grew past it.
+        let data = output.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        let expected = try JSONSerialization.jsonObject(with: output.fileHandleForReading.readDataToEndOfFile()) as! [String: [String]]
+        let expected = try JSONSerialization.jsonObject(with: data) as! [String: [String]]
         XCTAssertEqual(expected, bundled, "run scripts/export-i18n.mjs")
     }
 
