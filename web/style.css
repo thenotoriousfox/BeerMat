@@ -822,3 +822,11 @@ body.simple .advanced, body.simple option.advanced { display: none !important; }
 .deck-answer-text { margin: 4px 0 0; overflow-wrap: anywhere; }
 .deck-mark { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 6px; margin-top: 8px; }
 .deck-mark button { min-width: 3em; padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: .95rem; }
+
+/* Locking in an answer: the whole phone screen asks, with big buttons (web/client.js, lockConfirm). */
+body[data-role=player] .lock-confirm { position: fixed; inset: 0; margin: 0; z-index: 80; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 18px; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); background: var(--bg); text-align: center; }
+body[data-role=player] .lock-confirm[hidden] { display: none; }
+body[data-role=player] .lock-confirm h2 { font-size: 1.7rem; margin: 0; }
+body[data-role=player] .lock-confirm .lock-answer { font-size: 1.4rem; font-weight: 600; color: var(--gold-hi); margin: 0; overflow-wrap: anywhere; }
+body[data-role=player] .lock-confirm button { min-height: 76px; font-size: 1.45rem; border-radius: 22px; }
+body[data-role=player] .lock-confirm .lock-yes { margin-top: 18px; }

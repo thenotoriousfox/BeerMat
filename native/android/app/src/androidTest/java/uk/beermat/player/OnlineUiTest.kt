@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -126,6 +127,8 @@ class OnlineUiTest {
         waitText(q.getString("text").take(20))
         rule.onNode(hasText("Mars", substring = true)).performClick()
         rule.onNodeWithText("Lock in answer").performScrollTo().performClick()
+        // The whole screen asks before an answer is locked in (none on a speed question).
+        rule.waitForIdle(); if (rule.onAllNodesWithTag("lock-yes").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("lock-yes").performClick()
         waitText("Final answer received")
         val live = call("/api/host/state").getJSONObject("question").getLong("id")
         call("/api/host/close", JSONObject().put("expectedQuestion", live))

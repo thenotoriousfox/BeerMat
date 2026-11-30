@@ -157,7 +157,7 @@ try {
     await host('open', question); current = (await host('state')).question.id;
     await page.locator('#question', {hasText: question.text.slice(0, 20)}).waitFor();
     for (const letter of ticks) await page.click(`#inputs button:has-text("${letter}.")`);
-    await page.click('#submit'); await sleep(800);
+    await page.click('#submit'); await page.click('#lockYes'); await sleep(800);
     await host('close', {expectedQuestion: current}); await host('reveal', {question: current, revealed: true, delay: 0});
     await page.waitForFunction(() => document.getElementById('resultPoints')?.textContent); await sleep(1500);
     await browserShot(`phone-extra-${name}`);
