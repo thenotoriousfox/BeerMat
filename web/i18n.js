@@ -208,6 +208,8 @@ const T = {
   'No change to the score': ['Le score ne change pas', 'El marcador no cambia'],
   // A team's answer in the TV's spotlight, chosen from a desk or phone deck.
   '📺 THEIR ANSWER': ['📺 LEUR RÉPONSE', '📺 SU RESPUESTA'],
+  // The phone deck relayed through BeerMat Online (web/deck.js).
+  'Waiting for the laptop: it can take up to 30 seconds…': ['On attend l’ordinateur : cela peut prendre jusqu’à 30 secondes…', 'Esperando al portátil: puede tardar hasta 30 segundos…'],
   '“{answer}”': ['« {answer} »', '«{answer}»'],
   '📺 Show on TV': ['📺 Montrer à l’écran', '📺 Mostrar en la tele'],
   '{team}’s answer is on the TV': ['La réponse de {team} est à l’écran', 'La respuesta de {team} sale en la tele'],

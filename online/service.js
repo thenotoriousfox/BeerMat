@@ -477,6 +477,25 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
         return send(200, {venues: rows('SELECT * FROM venues ORDER BY id').map(v => ({id: v.id, ...(planOf(v) === 'pro' && {onMap: true}), name: v.name, town: v.town, ...(v.postcode && {postcode: v.postcode}),
           ...(v.address && {address: v.address}), ...(v.website && {website: v.website}), ...(v.lat !== null && {lat: v.lat, lon: v.lon}), quizNights: JSON.parse(v.quiz_nights || '[]')}))});
       }
+      // The relay deck page (before the /v1/-only check below, which answered it Not Found): serves the laptop's deck.html with relay config injected.
+      if (method === 'GET' && p === '/relay-deck') {
+        const deckHtml = readFileSync(path.join(here, '..', 'web', 'deck.html'), 'utf8');
+        const csp = "default-src 'self' 'unsafe-inline'; style-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+        res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
+          'Content-Security-Policy': csp});
+        // The hash carries the relay token; the page script reads it and sets window.__relay before deck.js runs.
+        const script = `<script>const h=new URLSearchParams(location.hash.slice(1));window.__relay={keyId:h.get('keyId'),token:h.get('token'),base:location.origin+'/v1'};history.replaceState(null,'',location.pathname);</script>`;
+        return res.end(deckHtml.replace('</head>', script + '</head>'));
+      }
+      // Static files the relay deck page needs (deck.js and its imports, served from the web/ directory).
+      const deckFiles = {'/deck.js': 'deck.js', '/compat.js': 'compat.js', '/app.js': 'app.js', '/i18n.js': 'i18n.js', '/style.css': 'style.css'};
+      if (method === 'GET' && deckFiles[p]) {
+        const file = path.join(here, '..', 'web', deckFiles[p]);
+        if (existsSync(file)) {
+          res.writeHead(200, {'Content-Type': staticTypes[path.extname(file)], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'});
+          return res.end(readFileSync(file));
+        }
+      }
       check(p.startsWith('/v1/'), 'Not found', 404);
       // Behind Caddy every request comes from 127.0.0.1; the client's address is the last one Caddy adds.
       const ip = (trustProxy && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress || '';
@@ -1179,25 +1198,6 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
         return send(200, {ok: true});
       }
 
-      // The relay deck page: serves the laptop's deck.html with relay config injected.
-      if (method === 'GET' && p === '/relay-deck') {
-        const deckHtml = readFileSync(path.join(here, '..', 'web', 'deck.html'), 'utf8');
-        const csp = "default-src 'self' 'unsafe-inline'; style-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
-        res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
-          'Content-Security-Policy': csp});
-        // The hash carries the relay token; the page script reads it and sets window.__relay before deck.js runs.
-        const script = `<script>const h=new URLSearchParams(location.hash.slice(1));window.__relay={keyId:h.get('keyId'),token:h.get('token'),base:location.origin+'/v1'};history.replaceState(null,'',location.pathname);</script>`;
-        return res.end(deckHtml.replace('</head>', script + '</head>'));
-      }
-      // Static files the relay deck page needs (deck.js and its imports, served from the web/ directory).
-      const deckFiles = {'/deck.js': 'deck.js', '/compat.js': 'compat.js', '/app.js': 'app.js', '/i18n.js': 'i18n.js', '/style.css': 'style.css'};
-      if (method === 'GET' && deckFiles[p]) {
-        const file = path.join(here, '..', 'web', deckFiles[p]);
-        if (existsSync(file)) {
-          res.writeHead(200, {'Content-Type': staticTypes[path.extname(file)], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'});
-          return res.end(readFileSync(file));
-        }
-      }
 
       if (method === 'POST' && p === '/v1/licence') {
         limit('licence:' + ip);

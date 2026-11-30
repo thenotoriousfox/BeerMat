@@ -775,6 +775,10 @@
   "📺 LEUR RÉPONSE",
   "📺 SU RESPUESTA"
  ],
+ "Waiting for the laptop: it can take up to 30 seconds…": [
+  "On attend l’ordinateur : cela peut prendre jusqu’à 30 secondes…",
+  "Esperando al portátil: puede tardar hasta 30 segundos…"
+ ],
  "“{answer}”": [
   "« {answer} »",
   "«{answer}»"
