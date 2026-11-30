@@ -182,6 +182,9 @@ player, and the TV until the native one is done), `online/`, `site/`, `shared/`.
 * **Release 0.5.6** releases only the native apps: the Electron desk and the Capacitor app are no longer built for
   releases (their source stays; releases up to 0.5.5 have them). It brings updates from inside the apps (signed
   `latest.json`, `shared/update.js`), so 0.5.6 is the first version that can update itself to the next.
+* **Release 1.2.1**: The quiz Wi-Fi's name and password on the desk's Network page keep what's typed (a status reload
+  put back BeerMat and an empty password before Start); BeerMat Online's admin console invites an operator by email when
+  they have no account yet, and its messages show above an open dialog.
 * **Release 1.2.0**: Show a team's answer on the TV (answer spotlight), from every desk and deck; the Live tab lists
   every team's answer in every format with Right / Wrong and Show on TV; phones show right or wrong only once the TV
   reveals the answer; phone deck connects on the same network, then by BeerMat Online's relay, then the quizmaster link,
