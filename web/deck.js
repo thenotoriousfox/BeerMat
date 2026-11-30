@@ -118,6 +118,7 @@ async function refresh(first = false) {
     } else {
       state = await host('state');
     }
+    state.fetchedAt = Date.now();
     if (state.settings?.language) {setLanguage(state.settings.language); translatePage();}
     $('title').textContent = state.settings?.title || 'BeerMat';
     render();
@@ -205,18 +206,24 @@ function render() {
     ].filter(Boolean));
     // The round's own controls; what plays, plays from the laptop.
     const desk = action => () => act(() => host('deck-command', typeof action === 'string' ? {action} : action), t('Asked the desk'));
+    // Buttons that need only the quiz server, not the desk's sounds.
+    const here = b => {b.dataset.here = '1'; return b;};
     // A sound clips game, or ordering audio clips (played in the order phones show the items, named by item).
     const ordering = question.type === 'sequence' && question.clips?.length, clips = (question.type === 'clips' || ordering) && question.live ? (question.clips || []) : [];
     $('roundControls').replaceChildren(...[
       ...(clips.length ? [button(t('Play all clips'), desk('playClips')), ...clips.map((_, i) => button(ordering ? '▶ ' + question.items[(question.order || [])[i] ?? i] : t('Clip {n}', {n: i + 1}), desk({action: 'playClip', value: i}))), button(t('Stop'), desk('stopClips'))] : []),
       ...(question.type === 'bingo' || question.type === 'musicbingo' ? [button(question.type === 'bingo' ? t('Call next number') : t('Next song'), desk('callNumber'))] : []),
       ...(question.type === 'musicbingo' && question.bingo?.current ? [button(t('Play this song again'), desk('replaySong'))] : []),
+      // A team's BINGO call, checked here as on the desk (the checks say which calls its line needed).
+      ...(question.bingo?.shouts || []).filter(c => c.status === 'pending').flatMap(c => [element('p', t('{team} called BINGO ({stage})', {team: c.name, stage: t(BINGO_STAGES[c.stage] || c.stage || '')}), 'status-line'),
+        here(button(t('✓ Yes, it’s a bingo'), () => act(() => host('bingo-verdict', {shout: c.id, correct: true}), t('{team}: bingo!', {team: c.name})), '')),
+        here(button(t('✗ No'), () => act(() => host('bingo-verdict', {shout: c.id, correct: false}), t('{team}: not a bingo', {team: c.name}))))]),
       ...(question.type === 'buzzer' && question.buzz?.active ? [element('p', t('{team} buzzed', {team: question.buzz.active.name}), 'status-line'),
         ...[['correct', 'Correct', 'Marked correct'], ['wrong', 'Wrong', 'Marked wrong'], ['pass', 'Pass', 'Passed to the next buzzer']].map(([action, label, done]) =>
           button(t(label), () => act(() => host('buzz', {question: question.id, action, announced: ''}), t(done))))] : []),
       ...(/\.(mp3|ogg|wav|mp4|webm)$/i.test(question.media || '') || question.clip?.spotify ? [button(t('Play the sound again'), desk('playAudio')), button(t('Pause or carry on'), desk('pauseAudio'))] : []),
     ]);
-    $('roundControls').querySelectorAll('button').forEach(b => {b.disabled = busy || !state.deskConnected;});
+    $('roundControls').querySelectorAll('button').forEach(b => {b.disabled = busy || (!state.deskConnected && !b.dataset.here);});
   }
   $('next').textContent = t(STEPS[state.nextStep] || 'Quiz finished');
   $('next').disabled = busy || !can.next();
@@ -227,12 +234,121 @@ function render() {
   const showIntro = state.nextRound && (state.nextStep === 'round' || state.nextStep === 'question');
   $('nextRoundIntro').hidden = !showIntro; $('nextRoundTitle').textContent = showIntro ? t('Read out before {round}', {round: state.nextRound.title}) : ''; $('nextRoundText').textContent = showIntro ? state.nextRound?.intro || '' : '';
   const board = [...state.teams].filter(team => team.enabled !== false && !team.waiting).sort((a, b) => (a.rank || 999) - (b.rank || 999) || a.name.localeCompare(b.name));
+  renderTools(question);
   $('board').replaceChildren(...(board.length ? board.map(team => {
     const li = element('li'); li.append(element('span', String(team.rank || '–'), 'rank'), element('span', team.name, 'team-name'), element('strong', String(team.score ?? ''))); li.classList.toggle('away', !team.connected); return li;
   }) : [element('li', t('No teams yet'), 'hint')]));
 }
 // The countdown ticks between the server's updates.
 setInterval(() => {if (q()?.open && !q().paused) render();}, 1000);
+
+// ---- Teams and Tools (as the desk's Teams & marking and its Tools button) ----
+const BINGO_STAGES = {line: 'Line', twoLines: 'Two lines', fullHouse: 'Full house'};
+const SWITCHES = [['registrationOpen', 'Teams can join'], ['leaderboardVisible', 'Scores visible on the TV and phones'], ['showScores', 'Show points (not only positions)'],
+  ['scrambleKeypads', 'Scramble keypads (from the next question)'], ['waitingRoom', 'Waiting room: let teams in by hand'], ['teamPhotos', 'Team photos'],
+  ['bingoPhrases', 'Bingo calls on the TV'], ['bingoVoice', 'Spoken bingo caller'], ['bingoBoard', 'Bingo board on the TV'],
+  ['sendQuestion', 'Send Question: phones get each question when you send it'], ['fixedSix', 'Multiple choice: phones always show A–F'],
+  ['askTable', 'Teams give their table number when they join'], ['groupBoard', 'Team groups on the TV’s leaderboard'], ['slidesAuto', 'Play slides after each round']];
+$('roomSwitches').replaceChildren(...SWITCHES.map(([key, label]) => {
+  const box = element('label', undefined, 'check'), input = element('input'); input.type = 'checkbox'; input.dataset.key = key;
+  input.onchange = () => {const on = input.checked; act(() => host('settings', {[key]: on}), t('Saved'));};
+  box.append(input, document.createTextNode(' ' + t(label))); return box;
+}));
+// A select's teams, kept as they are while one is chosen (a new list only when the teams change).
+function teamOptions(select, teams) {
+  const names = teams.map(team => team.id + team.name).join('|'); if (select.dataset.names === names) return; select.dataset.names = names;
+  const chosen = select.value;
+  select.replaceChildren(element('option', t('Choose a team'), ''), ...teams.map(team => {const o = element('option', team.name); o.value = team.id; return o;}));
+  select.options[0].value = ''; select.value = teams.some(team => team.id === chosen) ? chosen : '';
+}
+const minutes = ms => {const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;};
+function renderTools(question) {
+  const focused = document.activeElement, settings = state.settings || {};
+  const inRoom = state.teams.filter(team => team.enabled !== false && !team.waiting && team.kind !== 'device');
+  // Teams: the waiting room, photos to approve, score corrections.
+  const waiting = state.teams.filter(team => team.enabled !== false && team.waiting && team.kind !== 'device');
+  const photos = state.teams.filter(team => team.enabled !== false && team.photo && team.photo_status === 'pending');
+  $('waitingBox').hidden = !waiting.length;
+  $('waitingText').textContent = t('{n} team(s) waiting to be let in', {n: waiting.length});
+  $('waitingList').replaceChildren(...waiting.map(team => {const li = element('li'); const b = element('button', t('Let in'), 'subtle'); b.type = 'button'; b.disabled = busy;
+    b.onclick = () => act(() => host('team', {id: team.id, action: 'admit'}), t('{team} is in', {team: team.name})); li.append(element('span', team.name), b); return li;}));
+  $('photoList').replaceChildren(...photos.map(team => {const li = element('li');
+    if (!relay) {const img = element('img', undefined, 'deck-photo'); img.src = team.photo; img.alt = ''; li.append(img);}
+    li.append(element('span', t('{team}’s photo', {team: team.name})));
+    for (const [action, label, done, cls] of [['approvePhoto', 'Approve', 'Photo approved: it’s on the TV', ''], ['rejectPhoto', 'Reject', 'Photo removed', 'subtle']]) {
+      const b = element('button', t(label), cls); b.type = 'button'; b.disabled = busy; b.onclick = () => act(() => host('team', {id: team.id, action}), t(done)); li.append(b);
+    }
+    return li;}));
+  const alerts = waiting.length + photos.length;
+  $('teamsAlert').hidden = !alerts; $('teamsAlert').textContent = String(alerts);
+  teamOptions($('adjustTeam'), inRoom); teamOptions($('fastTeam'), inRoom);
+  // Tools: what the TV shows, the countdown, saved wheels and the room's switches.
+  if (focused !== $('tvView')) $('tvView').value = settings.displayMode || 'auto';
+  if (focused !== $('varCheckSetting')) $('varCheckSetting').value = settings.varCheck || 'round';
+  for (const input of $('roomSwitches').querySelectorAll('input')) {input.checked = !!settings[input.dataset.key]; input.disabled = busy;}
+  const timer = state.timer;
+  $('timerForm').hidden = !!timer; $('timerRunning').hidden = !timer;
+  if (timer) {
+    const left = timer.remaining ?? (timer.endsAt - (Date.now() + offset()));
+    $('timerText').textContent = `${timer.label ? timer.label + ' · ' : ''}${minutes(left)}${timer.remaining !== null && timer.remaining !== undefined ? ' · ' + t('Paused') : ''}`;
+    $('timerPause').textContent = timer.remaining !== null && timer.remaining !== undefined ? t('Resume') : t('Pause');
+  }
+  $('savedWheels').replaceChildren(...(state.wheels || []).map(w => {const li = element('li'), b = element('button', t('Spin'), 'subtle'); b.type = 'button'; b.disabled = busy;
+    b.onclick = () => act(() => host('wheel', {saved: w.id}), t('The wheel is spinning on the TV')); li.append(element('span', w.kind === 'rollover' ? `${w.name} · ${w.prize}${w.amount}` : w.name), b); return li;}));
+  // A question on the fly, closed with no answer yet: its answer, to mark the teams.
+  const fly = question && question.onTheFly && !question.open && !question.live && !question.answer;
+  $('flyAnswer').hidden = !fly;
+  if (fly) $('flyAnswerText').placeholder = {choice: 'A–' + 'ABCDEF'[(question.options || []).length - 1], letter: 'A–Z', number: '42'}[question.type] || '';
+}
+// The time between the laptop's clock and this phone's (the countdown on the TV runs on the laptop's).
+const offset = () => state?.serverTime && state.fetchedAt ? state.serverTime - state.fetchedAt : 0;
+setInterval(() => {if (state?.timer && state.timer.remaining == null) renderTools(q());}, 1000);
+// The choice is read before act() redraws the deck (which puts the select back to what the laptop says until it hears).
+$('tvView').onchange = () => {const displayMode = $('tvView').value; act(() => host('settings', {displayMode}), t('The TV changed'));};
+$('varCheckSetting').onchange = () => {const varCheck = $('varCheckSetting').value; act(() => host('settings', {varCheck}), t('Saved'));};
+$('admitAll').onclick = () => act(() => host('admit'), t('Everyone waiting is in'));
+$('adjustForm').onsubmit = e => {
+  e.preventDefault();
+  const team = $('adjustTeam').value, points = Number($('adjustPoints').value), reason = $('adjustReason').value.trim(), name = $('adjustTeam').selectedOptions[0]?.textContent;
+  if (!team || !Number.isInteger(points) || !points || !reason) return say(t('Choose a team, the points and a reason'), true);
+  act(async () => {await host('adjust', {team, points, reason}); $('adjustForm').reset();}, t('{team}: {points} points ({reason})', {team: name, points: points > 0 ? '+' + points : points, reason}));
+};
+// A random number from the first number typed to the last, on the TV's wheel (as the desk's Tools; 2–60 numbers).
+$('numberWheel').onsubmit = e => {
+  e.preventDefault();
+  const min = Number($('wheelFrom').value), max = Number($('wheelTo').value);
+  if (!Number.isInteger(min) || !Number.isInteger(max) || max <= min) return say(t('Type a whole number in each box, the second bigger than the first'), true);
+  if (max - min >= 60) return say(t('The wheel holds up to 60 numbers'), true);
+  act(() => host('wheel', {kind: 'number', min, max}), t('The wheel is spinning on the TV: {min} to {max}', {min, max}));
+};
+$('listWheel').onsubmit = e => {
+  e.preventDefault();
+  const items = $('wheelItems').value.split('\n').map(x => x.trim()).filter(Boolean);
+  if (items.length < 2) return say(t('Put at least two entries on the wheel, one per line'), true);
+  act(() => host('wheel', {items}), t('The wheel is spinning on the TV'));
+};
+$('teamWheel').onclick = () => act(() => host('wheel', {kind: 'weighted'}), t('The wheel is spinning on the TV'));
+$('timerForm').onsubmit = e => {
+  e.preventDefault();
+  const seconds = Number($('timerMinutes').value || 0) * 60 + Number($('timerSeconds').value || 0);
+  if (!Number.isInteger(seconds) || seconds < 1) return say(t('Set the minutes and seconds first'), true);
+  act(() => host('timer', {action: 'start', seconds, label: $('timerLabel').value.trim()}), t('Countdown on the TV'));
+};
+$('timerPause').onclick = () => {const paused = state.timer?.remaining != null; act(() => host('timer', {action: paused ? 'resume' : 'pause'}), paused ? t('Countdown carries on') : t('Countdown paused'));};
+$('timerStop').onclick = () => act(() => host('timer', {action: 'stop'}), t('Countdown removed'));
+const fastTrack = action => {const team = $('fastTeam').value; if (!team) return say(t('Choose a team first'), true);
+  act(() => host('fasttrack', {team, action}), action === 'first' ? t('Fast Track: into first place') : t('The Fast Track wheel is spinning on the TV'));};
+$('fastFirst').onclick = () => fastTrack('first'); $('fastWheel').onclick = () => fastTrack('wheel');
+$('flyType').onchange = () => {$('flyOptions').closest('label').hidden = $('flyType').value !== 'choice';};
+$('flyForm').onsubmit = e => {
+  e.preventDefault();
+  const type = $('flyType').value, body = {type, seconds: Number($('flySeconds').value), points: Number($('flyPoints').value), ...type === 'choice' && {options: Number($('flyOptions').value)}};
+  act(() => host('fly', body), t('Question on the fly: answers open'));
+};
+$('flyAnswer').onsubmit = e => {
+  e.preventDefault();
+  act(async () => {await host('fly/answer', {question: q().id, answer: $('flyAnswerText').value}); $('flyAnswerText').value = '';}, t('Answer set: teams marked'));
+};
 
 // ---- Next, Back, Reveal (as desk.py) ----
 $('next').onclick = () => {

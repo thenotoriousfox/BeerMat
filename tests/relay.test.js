@@ -88,6 +88,14 @@ test('the laptop pushes state and picks up commands through the relay', async ()
     // Commands are cleared after pickup.
     const push3 = await api('POST', '/v1/me/desk/relay', {request: signClaim({v: 1, kind: 'beermat.relay-push', at: Date.now()}, venueKeyData), state: {serverTime: Date.now(), question: null, teams: []}});
     assert.deepEqual(push3.commands, [], 'commands cleared after pickup');
+
+    // Every route the deck uses is passed on: Show on TV and the phone's Tools too (1.2.0's Show on TV was refused here).
+    const {RELAY_ROUTES} = await import('../shared/relay-routes.js');
+    for (const route of ['spotlight', 'wheel', 'timer', 'fasttrack', 'fly', 'fly/answer', 'bingo-verdict', 'admit', 'team', 'adjust']) {
+      assert.ok(RELAY_ROUTES.has(route), route);
+      assert.equal((await api('POST', `/v1/relay/${relay.keyId}/command`, {token: relay.token, route, body: {}})).ok, true, `${route} accepted by BeerMat Online`);
+      await api('POST', '/v1/me/desk/relay', {request: signClaim({v: 1, kind: 'beermat.relay-push', at: Date.now()}, venueKeyData), state: {serverTime: Date.now(), question: null, teams: []}});
+    }
   } finally {await done();}
 });
 

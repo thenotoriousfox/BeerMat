@@ -172,6 +172,12 @@ test('positions-only board hides scores everywhere but the desk', () => fixture(
   assert.deepEqual(b.teams.map(t => [t.name, t.rank, t.score]), [['Fox', 1, null], ['Owl', 2, null]]);
   assert.equal((await call('state', {}, other.secret)).teams[0].score, null);
   assert.equal(score(await call('host/state'), 'Fox'), 2);
+  // The final leaderboard always shows the points, whatever the setting.
+  await call('host/settings', {ended: true});
+  assert.deepEqual((await board()).teams.map(t => [t.name, t.score]), [['Fox', 2], ['Owl', 0]]);
+  assert.equal((await call('state', {}, other.secret)).teams[0].score, 2, 'on the phones too');
+  await call('host/settings', {ended: false});
+  assert.equal((await board()).teams[0].score, null, 'hidden again once the quiz resumes');
   await call('host/settings', {showScores: true});
   assert.equal((await board()).teams[0].score, 2);
 }));

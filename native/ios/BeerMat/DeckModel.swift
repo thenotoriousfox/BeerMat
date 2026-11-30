@@ -235,6 +235,58 @@ final class DeckModel: ObservableObject {
     func send() { if deck?.canSend == true { act("send", [:], t("Question sent to the phones")) } }
     /// VAR Check ruling: overturned gives the question's points; either way the TV shows the decision.
     /// Overrule the automatic marking: this team's points for the question in play.
+    // ---- Teams and Tools (as the desk's Teams & marking and its Tools button) ----
+    func setView(_ view: String) { act("settings", ["displayMode": view], t("The TV changed")) }
+    func setVarCheck(_ limit: String) { act("settings", ["varCheck": limit], t("Saved")) }
+    func setSwitch(_ key: String, _ on: Bool) { act("settings", [key: on], t("Saved")) }
+    func spinList(_ text: String) {
+        let items = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if items.count < 2 { return say(t("Put at least two entries on the wheel, one per line"), error: true) }
+        act("wheel", ["items": items], t("The wheel is spinning on the TV"))
+    }
+    func spinTeams() { act("wheel", ["kind": "weighted"], t("The wheel is spinning on the TV")) }
+    func spinSaved(_ id: String) { act("wheel", ["saved": id], t("The wheel is spinning on the TV")) }
+    func startTimer(minutes: String, seconds: String, label: String) {
+        let total = (Int(minutes.trimmingCharacters(in: .whitespaces).isEmpty ? "0" : minutes.trimmingCharacters(in: .whitespaces)) ?? -1) * 60
+            + (Int(seconds.trimmingCharacters(in: .whitespaces).isEmpty ? "0" : seconds.trimmingCharacters(in: .whitespaces)) ?? -1)
+        if total < 1 { return say(t("Set the minutes and seconds first"), error: true) }
+        act("timer", ["action": "start", "seconds": total, "label": label.trimmingCharacters(in: .whitespaces)], t("Countdown on the TV"))
+    }
+    func pauseTimer(paused: Bool) { act("timer", ["action": paused ? "resume" : "pause"], paused ? t("Countdown carries on") : t("Countdown paused")) }
+    func stopTimer() { act("timer", ["action": "stop"], t("Countdown removed")) }
+    func fastTrack(_ team: String?, first: Bool) {
+        guard let team, !team.isEmpty else { return say(t("Choose a team first"), error: true) }
+        act("fasttrack", ["team": team, "action": first ? "first" : "wheel"], first ? t("Fast Track: into first place") : t("The Fast Track wheel is spinning on the TV"))
+    }
+    func askOnTheFly(type: String, options: Int, seconds: Int, points: Int) {
+        var body: [String: Any] = ["type": type, "seconds": seconds, "points": points]
+        if type == "choice" { body["options"] = options }
+        act("fly", body, t("Question on the fly: answers open"))
+    }
+    func setFlyAnswer(_ answer: String) { act("fly/answer", ["question": current, "answer": answer.trimmingCharacters(in: .whitespaces)], t("Answer set: teams marked")) }
+    func bingoVerdict(_ call: DeckBingoCall, correct: Bool) {
+        act("bingo-verdict", ["shout": call.id, "correct": correct], correct ? t("{team}: bingo!", ["team": call.name]) : t("{team}: not a bingo", ["team": call.name]))
+    }
+    func admitAll() { act("admit", [:], t("Everyone waiting is in")) }
+    func admit(_ team: DeckTeamRef) { act("team", ["id": team.id, "action": "admit"], t("{team} is in", ["team": team.name])) }
+    func photo(_ team: DeckTeamRef, approve: Bool) {
+        act("team", ["id": team.id, "action": approve ? "approvePhoto" : "rejectPhoto"], approve ? t("Photo approved: it’s on the TV") : t("Photo removed"))
+    }
+    func adjust(_ team: DeckTeamRef?, points: String, reason: String) -> Bool {
+        let why = reason.trimmingCharacters(in: .whitespaces)
+        guard let team, let n = Int(points.trimmingCharacters(in: .whitespaces)), n != 0, !why.isEmpty else { say(t("Choose a team, the points and a reason"), error: true); return false }
+        act("adjust", ["team": team.id, "points": n, "reason": why], t("{team}: {points} points ({reason})", ["team": team.name, "points": n > 0 ? "+\(n)" : "\(n)", "reason": why]))
+        return true
+    }
+
+    /// A random number from the first number to the last on the TV's wheel (as the desk's Tools; 2–60 numbers).
+    func spinNumber(from: String, to: String) {
+        guard let min = Int(from.trimmingCharacters(in: .whitespaces)), let max = Int(to.trimmingCharacters(in: .whitespaces)), max > min else {
+            return say(t("Type a whole number in each box, the second bigger than the first"), error: true)
+        }
+        if max - min >= 60 { return say(t("The wheel holds up to 60 numbers"), error: true) }
+        act("wheel", ["kind": "number", "min": min, "max": max], t("The wheel is spinning on the TV: {min} to {max}", ["min": min, "max": max]))
+    }
     func spotlight(_ team: DeckAnswer) { act("spotlight", ["team": team.team, "question": current], t("{team}’s answer is on the TV", ["team": team.name])) }
     func mark(_ team: DeckAnswer, _ points: Int) { act("mark", ["team": team.team, "question": current, "points": points], t("{team}: {points} points", ["team": team.name, "points": points])) }
     func ruleVar(_ check: Int, _ decision: String) { act("var", ["id": check, "decision": decision], decision == "overturned" ? t("VAR Check: overturned") : t("VAR Check: the decision stands")) }

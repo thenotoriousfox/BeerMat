@@ -20,9 +20,32 @@
   <div id="nextRoundIntro" class="round-intro" hidden><p id="nextRoundTitle" class="eyebrow"></p><p id="nextRoundText"></p></div>
   <button id="next" class="send" type="button"></button>
   <button id="back" class="subtle" type="button" hidden></button>
+  <form id="flyAnswer" class="card deck-fly" hidden><label>The answer to the question on the fly<input id="flyAnswerText" maxlength="300" autocomplete="off" required></label><button class="send">Set the answer and mark</button></form>
+  <details id="teamsPanel" class="card deck-panel"><summary>Teams <span id="teamsAlert" class="count" hidden></span></summary>
+    <div id="waitingBox"><p id="waitingText" class="hint"></p><button id="admitAll" type="button">Let everyone in</button><ul id="waitingList" class="deck-list"></ul></div>
+    <ul id="photoList" class="deck-list"></ul>
+    <form id="adjustForm" class="deck-form"><h3>Correct a score</h3><label>Team<select id="adjustTeam" required></select></label><label>Points (+ or −)<input id="adjustPoints" type="number" inputmode="numeric" step="1" min="-100" max="100" required></label><label>Reason (shown in the results)<input id="adjustReason" maxlength="200" required></label><button class="send">Correct score</button></form>
+  </details>
+  <details id="toolsPanel" class="card deck-panel"><summary>Tools</summary>
+    <label>The TV shows<select id="tvView"><option value="auto">Auto: join, questions, and the leaderboard when you show it</option><option value="join">How to join (QR codes)</option><option value="leaderboard">Leaderboard</option><option value="question">Question &amp; media</option><option value="wheel">Spin the wheel</option><option value="winner">Winner celebration</option><option value="slides">Slides</option><option value="blank">Blank screen</option></select></label>
+    <h3>Spin the wheel</h3>
+    <form id="numberWheel" class="deck-form"><p class="hint">Random number</p><div class="deck-wheel-range"><label>From<input id="wheelFrom" type="number" inputmode="numeric" step="1" value="1" required></label><label>To<input id="wheelTo" type="number" inputmode="numeric" step="1" value="10" required></label></div><button class="send">🎡 Spin the wheel</button></form>
+    <form id="listWheel" class="deck-form"><label>Your own list (one per line)<textarea id="wheelItems" rows="4" maxlength="3600"></textarea></label><button class="send">Spin on the TV</button></form>
+    <button id="teamWheel" type="button" class="subtle">Teams, weighted</button><p class="hint">Teams lower down the leaderboard get more slices (up to three each).</p>
+    <ul id="savedWheels" class="deck-list"></ul>
+    <h3>Countdown on the TV</h3>
+    <form id="timerForm" class="deck-form"><div class="deck-wheel-range"><label>Minutes<input id="timerMinutes" type="number" inputmode="numeric" min="0" max="120" step="1" value="5"></label><label>Seconds<input id="timerSeconds" type="number" inputmode="numeric" min="0" max="59" step="1" value="0"></label></div><label>Label<input id="timerLabel" maxlength="100" placeholder="Hand in your answer sheets"></label><button class="send">Start</button></form>
+    <div id="timerRunning" class="deck-row" hidden><p id="timerText" class="status-line"></p><button id="timerPause" type="button" class="subtle"></button><button id="timerStop" type="button" class="subtle">Remove</button></div>
+    <h3>Fast Track</h3><p class="hint">A comeback, when the room has earned one: a team jumps into first place, or spins the Fast Track wheel for its prize.</p>
+    <form id="fastTrack" class="deck-form"><label>Team<select id="fastTeam" required></select></label><div class="deck-row"><button id="fastFirst" class="send" type="button">Into first place</button><button id="fastWheel" class="subtle" type="button">Spin the Fast Track wheel</button></div></form>
+    <h3>A question on the fly</h3><p class="hint">Read out a question that isn’t in the quiz; set its answer once answers close.</p>
+    <form id="flyForm" class="deck-form"><label>Answered with<select id="flyType"><option value="choice">Multiple choice</option><option value="letter">Letter</option><option value="number">Number</option><option value="text">Typed answer</option></select></label><div class="deck-wheel-range"><label>Options<input id="flyOptions" type="number" inputmode="numeric" min="2" max="6" value="4"></label><label>Seconds<input id="flySeconds" type="number" inputmode="numeric" min="5" max="600" value="30"></label></div><label>Points<input id="flyPoints" type="number" inputmode="numeric" min="0" max="100" value="1"></label><button class="send">Ask it now</button></form>
+    <h3>The room</h3><div id="roomSwitches" class="deck-switches"></div>
+    <label>VAR Check (teams appeal their marking)<select id="varCheckSetting"><option value="round">One per team each round</option><option value="night">One per team each night</option><option value="any">No limit</option><option value="off">Off</option></select></label>
+  </details>
   <p id="deskClosed" class="hint" hidden>The desk isn’t open on the laptop: clips, songs and sounds need it.</p>
   <h2>Leaderboard</h2><ol id="board" class="leaderboard deck-board"></ol>
-  <p class="hint">Marking, rounds and settings stay on the laptop’s desk.</p>
+  <p class="hint">Building the quiz, sounds, themes and the quiz Wi-Fi stay on the laptop’s desk.</p>
   <button id="leave" class="subtle" type="button">Stop hosting from this phone</button>
 </main>
 <script type="module" src="/deck.js"></script>
