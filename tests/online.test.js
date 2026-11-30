@@ -225,7 +225,7 @@ test('venue list: imported, kept up to date, operators edit their own profile on
   assert.equal((await call('POST', '/v1/venues/red-lion-bristol/operator', {email: 'landlord@example.com'}, landlord)).status, 403);
   await addVenue({name: 'Admin Added', town: 'York'});
   const root = (await call('POST', '/v1/sessions', {email: 'root@example.com', password: 'correct horse battery'})).token;
-  assert.equal((await call('POST', '/v1/venues/red-lion-bristol/operator', {email: 'nobody@example.com'}, root)).status, 404);
+  assert.equal((await call('POST', '/v1/venues/red-lion-bristol/operator', {email: 'nobody@example.com'}, root)).status, 503, 'no account, and no email to invite them');
   assert.equal((await call('POST', '/v1/venues/red-lion-bristol/operator', {email: 'landlord@example.com'}, root)).status, 200);
   assert.deepEqual((await call('GET', '/v1/me/venues', null, landlord)).venues.map(v => v.id), ['red-lion-bristol']);
   assert.equal((await call('PATCH', '/v1/venues/crown-bath', {name: 'Not mine'}, landlord)).status, 403, 'only their own venue');

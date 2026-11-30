@@ -82,6 +82,53 @@ test('without an email service, reset says so and sign-up still works', async ()
   } finally {await done();}
 });
 
+test('an admin adds an operator by email: an account they have, or else an invitation to choose a password', async () => {
+  let time = Date.now();
+  const {service, api, sent, tokenIn, done} = await start({now: () => time});
+  try {
+    const root = (await api('POST', '/v1/accounts', {email: 'root@example.com', password: 'correct horse battery', displayName: 'Root'})).token;
+    service.db.prepare("UPDATE accounts SET admin=1 WHERE email='root@example.com'").run();
+    const venue = await api('POST', '/v1/venues', {name: 'The Plough', town: 'Bath'}, root);
+    const operator = email => api('POST', `/v1/venues/${venue.id}/operator`, {email}, root);
+    const owner = () => service.db.prepare('SELECT a.email FROM venues v LEFT JOIN accounts a ON a.id=v.owner WHERE v.id=?').get(venue.id).email;
+    assert.equal((await operator('not an email')).status, 400);
+
+    // No account yet: one is made and linked, and its owner is emailed a link to choose a password, good for a week.
+    sent.length = 0;
+    assert.deepEqual(await operator(' Jo@Plough.example '), {status: 200, ok: true, invited: true});
+    assert.equal(owner(), 'jo@plough.example');
+    assert.equal(sent.length, 1); assert.equal(sent[0].to, 'jo@plough.example');
+    assert.match(sent[0].subject, /The Plough/); assert.match(sent[0].text, /^Hi there,/); assert.match(sent[0].html, /Choose my password/); assert.match(sent[0].text, /\/reset\?token=/);
+    assert.equal((await api('POST', '/v1/sessions', {email: 'jo@plough.example', password: 'correct horse battery'})).status, 401, 'no password until they choose one');
+    time += 6 * 86400000;
+    assert.equal((await api('POST', '/v1/password-reset/confirm', {token: tokenIn(sent[0]), password: 'jo’s own password'})).reset, true);
+    const jo = await api('POST', '/v1/sessions', {email: 'jo@plough.example', password: 'jo’s own password'});
+    assert.equal(jo.status, 200); assert.equal(jo.account.emailVerified, true);
+    assert.equal((await api('PATCH', `/v1/venues/${venue.id}`, {website: 'https://plough.example'}, jo.token)).status, 200, 'they run the venue');
+
+    // An account that exists is linked with no email.
+    await api('POST', '/v1/accounts', {email: 'sam@example.com', password: 'correct horse battery', displayName: 'Sam'});
+    sent.length = 0;
+    assert.deepEqual(await operator('SAM@example.com'), {status: 200, ok: true});
+    assert.equal(owner(), 'sam@example.com'); assert.equal(sent.length, 0);
+  } finally {await done();}
+});
+
+test('an invitation that can’t be emailed makes no account and changes no venue', async () => {
+  for (const mail of [null, async () => {throw new Error('mail service down');}]) {
+    const {service, api, done} = await start({mail});
+    try {
+      const root = (await api('POST', '/v1/accounts', {email: 'root@example.com', password: 'correct horse battery', displayName: 'Root'})).token;
+      service.db.prepare("UPDATE accounts SET admin=1 WHERE email='root@example.com'").run();
+      const venue = await api('POST', '/v1/venues', {name: 'The Plough', town: 'Bath'}, root);
+      const r = await api('POST', `/v1/venues/${venue.id}/operator`, {email: 'jo@plough.example'}, root);
+      assert.equal(r.status, mail ? 502 : 503); assert.match(r.error, mail ? /couldn’t be sent/ : /No account uses that email/);
+      assert.equal(service.db.prepare("SELECT COUNT(*) n FROM accounts WHERE email='jo@plough.example'").get().n, 0);
+      assert.equal(service.db.prepare('SELECT owner FROM venues WHERE id=?').get(venue.id).owner, null);
+    } finally {await done();}
+  }
+});
+
 test('reports: anyone can flag a venue page; admins see and resolve them', async () => {
   const {service, api, done} = await start();
   try {

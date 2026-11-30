@@ -1249,14 +1249,32 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
           return send(200, venueOut(one('SELECT * FROM venues WHERE id=?', v.id)));
         }
         if (method === 'DELETE' && parts.length === 2) {const v = myVenue(parts[1]); check(me().admin, 'Ask BeerMat to take a venue off', 403); run('DELETE FROM venues WHERE id=?', v.id); return send(200, {ok: true});}
-        // An admin links the venue to its operator's account (or unlinks it with {email: null}).
+        // An admin links the venue to its operator's account (or unlinks it with {email: null}). An email with no account
+        // yet gets one, as at checkout: linked straight away, and its owner chooses a password from the email it's sent.
         if (method === 'POST' && parts[2] === 'operator' && parts.length === 3) {
           check(me().admin, 'Admins only', 403);
           const v = one('SELECT * FROM venues WHERE id=?', parts[1]); check(v, 'Venue not found', 404);
-          const account = input.email === null ? null : one('SELECT id FROM accounts WHERE email=?', String(input.email || '').trim().toLowerCase());
-          check(input.email === null || account, 'No account uses that email', 404);
-          run('UPDATE venues SET owner=? WHERE id=?', account?.id ?? null, v.id);
-          return send(200, {ok: true});
+          if (input.email === null) {run('UPDATE venues SET owner=NULL WHERE id=?', v.id); return send(200, {ok: true});}
+          const address = String(input.email || '').trim().toLowerCase();
+          check(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address) && address.length <= 200, 'Enter a valid email address');
+          const account = one('SELECT id FROM accounts WHERE email=?', address);
+          if (account) {run('UPDATE venues SET owner=? WHERE id=?', account.id, v.id); return send(200, {ok: true});}
+          check(mail && publicUrl, 'No account uses that email, and this service can’t email them an invitation. Ask them to sign up first.', 503);
+          const accountId = id();
+          run('INSERT INTO accounts(id,email,password,created,display_name,privacy) VALUES(?,?,?,?,?,?)', accountId, address, hashPassword(token()), now(), address.split('@')[0].slice(0, 40), JSON.stringify(defaultPrivacy));
+          run('UPDATE venues SET owner=? WHERE id=?', accountId, v.id);
+          const site = stripe?.siteUrl || 'https://beermatquiz.co.uk';
+          try {
+            await email({to: address, subject: `You run the quiz at ${v.name} on BeerMat`, name: 'there',
+              intro: `BeerMat has set up ${v.name} for you. First, choose a password for your BeerMat account (this email address). Then download BeerMat for the quiz laptop, sign in on its Venue tab, and add your quiz nights.`,
+              button: 'Choose my password', url: link(accountId, 'setup'),
+              outro: `The link works for a week; after that, use Forgot password with this address. Download BeerMat: ${site}/download. Questions? Just reply to this email.`});
+          } catch (e) {
+            // No email, no way in: undo, so the admin can try again.
+            run('UPDATE venues SET owner=? WHERE id=?', v.owner, v.id); run('DELETE FROM email_tokens WHERE account=?', accountId); run('DELETE FROM accounts WHERE id=?', accountId);
+            console.error('Email not sent:', e.message); throw new ApiError(502, 'The invitation email couldn’t be sent. Try again later.');
+          }
+          return send(200, {ok: true, invited: true});
         }
         // The quiz laptop's key (desk: Past quizzes → BeerMat Online), so its results count for this venue.
         if (method === 'POST' && parts[2] === 'keys') {
