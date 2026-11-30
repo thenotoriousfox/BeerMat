@@ -443,10 +443,14 @@ async function readQuiz(q) {
   return false;
 }
 $('quizAdd').onsubmit = guarded(async () => {
-  const file = $('quizFile').files[0];
-  if (!file) throw Error('Choose a quiz file');
-  let quiz; try {quiz = JSON.parse(await file.text());} catch {throw Error(`${file.name} isn’t a BeerMat quiz file`);}
-  await api('POST', '/v1/admin/quizzes', {quiz, description: $('quizDescription').value});
+  const file = $('quizFile').files[0], drive = $('quizDrive').value.trim(), extra = {title: $('quizTitle').value.trim(), description: $('quizDescription').value};
+  if (file && drive) throw Error('Choose a quiz file or paste a Drive link, not both');
+  if (drive) await api('POST', '/v1/admin/quizzes', {drive, ...extra});
+  else {
+    if (!file) throw Error('Choose a quiz file or paste a Google Drive link');
+    let quiz; try {quiz = JSON.parse(await file.text());} catch {throw Error(`${file.name} isn’t a BeerMat quiz file`);}
+    await api('POST', '/v1/admin/quizzes', {quiz, ...extra});
+  }
   $('quizAdd').reset(); await loadQuizzes();
 }, 'Added to the library');
 
