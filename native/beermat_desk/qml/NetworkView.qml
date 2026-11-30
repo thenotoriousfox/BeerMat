@@ -71,14 +71,20 @@ RowLayout {
                         model: [{text: `Automatic — ${wifi.pick ? wifi.pick.interface + (wifi.pick.keepWifi ? ", beside your home Wi-Fi" : "") : "no card can host"}`, value: "auto"}]
                                .concat((wifi.cards || []).filter(c => c.ap).map(c => ({text: c.name, value: c.name})))
                     }
-                    Field { id: ssid; placeholderText: "Wi-Fi name"; text: net.joinSsid || "BeerMat"; maximumLength: 32; Layout.preferredWidth: 180 }
-                    Field { id: password; visible: !!wifi.needsPassword; placeholderText: "Password (8–63)"; text: net.joinPassword || ""; Layout.preferredWidth: 180 }
+                    // The saved name and password fill these until the quizmaster types: a binding on text would put them back each
+                    // time the status reloads (every few seconds), wiping what's typed before Start is pressed.
+                    Field { id: ssid; objectName: "wifiName"; placeholderText: "Wi-Fi name"; maximumLength: 32; Layout.preferredWidth: 180
+                            property bool typed: false; readonly property string saved: net.joinSsid || "BeerMat"
+                            onTextEdited: typed = true; onSavedChanged: if (!typed) text = saved; Component.onCompleted: text = saved }
+                    Field { id: password; objectName: "wifiPassword"; visible: !!wifi.needsPassword; placeholderText: "Password (8–63)"; Layout.preferredWidth: 180
+                            property bool typed: false; readonly property string saved: net.joinPassword || ""
+                            onTextEdited: typed = true; onSavedChanged: if (!typed) text = saved; Component.onCompleted: text = saved }
                 }
                 Item { Layout.fillHeight: true }
                 RowLayout {
                     spacing: 8
                     DeskButton { visible: !!wifi.available && !wifi.wifiOn; text: "Switch Wi-Fi on"; onClicked: desk.wifiOn() }
-                    DeskButton { visible: !running && !!wifi.available; text: "Start the quiz Wi-Fi"; kind: "primary"; enabled: !!wifi.available && !!wifi.wifiOn && !!wifi.pick && !working && ssid.text.trim() !== ""
+                    DeskButton { objectName: "startWifi"; visible: !running && !!wifi.available; text: "Start the quiz Wi-Fi"; kind: "primary"; enabled: !!wifi.available && !!wifi.wifiOn && !!wifi.pick && !working && ssid.text.trim() !== ""
                                  onClicked: desk.startWifi(card.currentValue, ssid.text, password.text) }
                     DeskButton { visible: !!running; text: "Stop the quiz Wi-Fi"; kind: "danger"; enabled: !working; onClicked: desk.stopWifi() }
                     DeskButton { visible: net.joinMode !== "hotspot" || !!net.online; text: "Players join on the quiz Wi-Fi"; onClicked: desk.useHotspot() }
