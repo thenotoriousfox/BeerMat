@@ -182,6 +182,15 @@ player, and the TV until the native one is done), `online/`, `site/`, `shared/`.
 * **Release 0.5.6** releases only the native apps: the Electron desk and the Capacitor app are no longer built for
   releases (their source stays; releases up to 0.5.5 have them). It brings updates from inside the apps (signed
   `latest.json`, `shared/update.js`), so 0.5.6 is the first version that can update itself to the next.
+* **Release 1.2.0**: Show a team's answer on the TV (answer spotlight), from every desk and deck; the Live tab lists
+  every team's answer in every format with Right / Wrong and Show on TV; phones show right or wrong only once the TV
+  reveals the answer; phone deck connects on the same network, then by BeerMat Online's relay, then the quizmaster link,
+  and the relayed deck now loads; /connect installs on phones; fixes: check-in after signing in, the quick tunnel
+  ignores the laptop's own cloudflared config, desks warn when Online rejects the sign-in, the browser deck and connect
+  page load again.
+* **Release 1.1.0**: Phone deck relay through BeerMat Online when the laptop isn't directly reachable; phone deck
+  answers only for teams that have answered; show any past question on the TV; minus points shame on the TV; answer
+  confirmation on phones; Wi-Fi detection falls back to `iw` when the hotspot's profile file is missing.
 * **Release 1.0.0**: fixes.
 * **Release 0.7.17**: Phone deck shows each team's answer; mark as soon as a team locks in.
 * **Release 0.7.16**: Quizmaster devices find each other through the account, not the network.
@@ -282,21 +291,6 @@ player, and the TV until the native one is done), `online/`, `site/`, `shared/`.
 * Hardware only: unplugging and replugging a TV (`native/tests/display_check.py --wait 60`), a real Android phone on a
   quiz Wi-Fi, any iPhone build, a Windows build and install, and the keychain on a real desktop session (the packaged
   test ran without one and used the file fallback, as designed).
-
-## Release 1.1.0 (23 Nov 2026)
-
-* **Phone deck relay**: commands and state flow through BeerMat Online when the laptop isn't directly reachable,
-  removing the dependency on Cloudflare quick tunnels. Browser, Android and iOS.
-* **Phone deck UX fixes**: answers only appear for teams that have answered (not "No answer yet" for everyone while
-  the question is open); round intro only shows before the round starts, not during the leaderboard reveal; question
-  card hides when the quiz ends.
-* **Show any question on TV**: the desk can show a past question with its answers and scores on the TV (review mode).
-  Browser TV and Qt TV.
-* **Minus points shame**: during the leaderboard reveal, any team on minus points gets a fullscreen moment on the TV.
-* **Answer submission confirmation**: a confirm dialog before submitting an answer (skipped for fastest-fingers
-  questions, which show a speed warning instead). Browser, Android and iOS.
-* **Wi-Fi detection fix**: `hotspot.py` `running()` falls back to checking `iw` for AP-mode interfaces when the
-  profile file in `/run` is missing.
 
 ## Real display check (28 Oct 2026, this development machine)
 
