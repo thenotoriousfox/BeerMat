@@ -137,7 +137,7 @@ function fillExtras(v) {
   } else $('vStripe').textContent = v.plan === 'pro' ? 'Pro set by hand (not paid by card).' : '';
   $('vPlan').value = v.planSet; $('vPlanUntil').value = v.planUntil ? new Date(v.planUntil).toISOString().slice(0, 10) : '';
   $('vPlanNow').textContent = v.plan === 'pro' ? `On Pro${v.planUntil ? ' until ' + date(v.planUntil) : ', with no end date'}.` : v.planSet === 'pro' ? `Pro ended ${date(v.planUntil)}: on Free.` : 'On Free: 3 questions and 3 teams per quiz.';
-  $('vOperator').textContent = v.operator ? `Run by ${v.operator.name} (${v.operator.email}): they edit this venue and its quiz nights from their quiz desk.` : 'No operator yet. Link the account of whoever runs the quiz here; they sign up in the BeerMat app or on their quiz desk first.';
+  $('vOperator').textContent = v.operator ? `Run by ${v.operator.name} (${v.operator.email}): they edit this venue and its quiz nights from their quiz desk.` : 'No operator yet. Add the email of whoever runs the quiz here: their BeerMat account if they have one, or else they’re emailed an invitation to choose a password.';
   $('vUnlink').hidden = !v.operator; $('vOperatorEmail').value = '';
   const row = (text, button) => {const li = el('li', text); if (button) li.append(button); return li;};
   const remove = (label, fn, done, ask) => {const b = el('button', label, 'ghost small'); b.type = 'button'; b.onclick = guarded(async () => {if (ask && !confirm(ask)) return false; await fn(); await loadVenues();}, done); return b;};
@@ -175,7 +175,12 @@ $('planForm').onsubmit = guarded(async () => {
   // The end of the chosen day, UK time near enough.
   await api('PATCH', `/v1/admin/venues/${editing.id}`, {plan, planUntil: plan === 'pro' && until ? new Date(until + 'T23:59:59').getTime() : null}); await loadVenues();
 }, 'Plan saved');
-$('operatorForm').onsubmit = guarded(async () => {await api('POST', `/v1/venues/${editing.id}/operator`, {email: $('vOperatorEmail').value.trim()}); await loadVenues();}, 'Operator linked');
+$('operatorForm').onsubmit = guarded(async () => {
+  const email = $('vOperatorEmail').value.trim(), {invited} = await api('POST', `/v1/venues/${editing.id}/operator`, {email});
+  await loadVenues();
+  toast(invited ? `Invited ${email}: they choose a password from the email we sent` : 'Operator linked');
+  return false;
+});
 $('vUnlink').onclick = guarded(async () => {if (!confirm('Unlink the operator? They can no longer edit this venue.')) return false; await api('POST', `/v1/venues/${editing.id}/operator`, {email: null}); await loadVenues();}, 'Operator unlinked');
 $('vDelete').onclick = guarded(async () => {
   const v = editing;

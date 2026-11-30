@@ -1,11 +1,12 @@
-// The admin console's venue dialog: linking an operator's email. The dialog is modal (the browser's top layer), so the
-// toast that says what happened must show above it, or a failed link looks like nothing happened.
+// The admin console's venue dialog: adding an operator by email (their account, or an invitation to choose a
+// password). The dialog is modal (the browser's top layer), so the toast that says what happened must show above it,
+// or a failed link looks like nothing happened.
 //   node tests/admin.browser.mjs
 import {mkdtempSync, rmSync} from 'node:fs'; import assert from 'node:assert/strict'; import os from 'node:os'; import path from 'node:path';
 import {createService} from '../online/service.js';
 import {chromium} from 'playwright';
 const dir = mkdtempSync(path.join(os.tmpdir(), 'admin-e2e-'));
-const service = createService({database: path.join(dir, 'o.sqlite')}); await new Promise(r => service.server.listen(0, '127.0.0.1', r));
+const sent = [], service = createService({database: path.join(dir, 'o.sqlite'), publicUrl: 'https://beermat.test', mail: async m => {sent.push(m);}}); await new Promise(r => service.server.listen(0, '127.0.0.1', r));
 const online = `http://127.0.0.1:${service.server.address().port}`;
 const j = async (route, method, body, token) => (await fetch(online + route, {method, headers: {'Content-Type': 'application/json', ...(token && {Authorization: 'Bearer ' + token})}, ...(body && {body: JSON.stringify(body)})})).json();
 const password = 'correct horse battery';
@@ -26,11 +27,13 @@ await page.locator('#venueDialog[open]').waitFor();
 // modal dialog makes everything outside it inert, which elementFromPoint skips even when it's drawn on top.)
 const toastOnTop = () => page.evaluate(() => {const t = document.getElementById('toast'); return !t.hidden && t.matches(':popover-open');});
 
-await page.fill('#vOperatorEmail', 'nobody@admin.test'); await page.locator('#operatorForm button.primary').click();
-await page.waitForFunction(() => !document.getElementById('toast').hidden);
-assert.match(await page.locator('#toast').textContent(), /No account uses that email/);
-assert.ok(await toastOnTop(), 'the error shows above the venue dialog');
-console.log('PASS: linking an email with no account says so, above the venue dialog');
+sent.length = 0;
+await page.fill('#vOperatorEmail', 'jo@plough.test'); await page.locator('#operatorForm button.primary').click();
+await page.waitForFunction(() => /Run by jo \(jo@plough.test\)/.test(document.getElementById('vOperator').textContent));
+assert.match(await page.locator('#toast').textContent(), /Invited jo@plough.test/);
+assert.ok(await toastOnTop(), 'the invitation shows above the venue dialog');
+assert.deepEqual(sent.map(m => m.to), ['jo@plough.test']);
+console.log('PASS: an email with no account is invited, shown as running the venue, and the admin is told, above the dialog');
 
 await page.fill('#vOperatorEmail', 'Landlord@admin.test'); await page.locator('#operatorForm button.primary').click();
 await page.waitForFunction(() => /Run by Landlord/.test(document.getElementById('vOperator').textContent));
