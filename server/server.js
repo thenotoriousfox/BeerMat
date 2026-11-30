@@ -2585,9 +2585,10 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
         const q = latest();
         if (q && pending(q) && !q.held) run('INSERT OR IGNORE INTO deliveries VALUES(?,?,?)', team.id, q.id, now());
         const a = q && one('SELECT value,points,marks,submitted,wager FROM answers WHERE team=? AND question=?', team.id, q.id);
-        // Points stay hidden until scoring is final.
+        // Points stay hidden until scoring is final and the TV has revealed the answer, so a phone never shows right or
+        // wrong before the big screen does.
         const stake = a?.wager === null || a?.wager === undefined ? {} : {wager: a.wager};
-        const answer = !a || a.submitted === null && !q.settled && !q.closed ? null : pending(q) || secretQuestion(q) ? {value: a.value, ...stake} : {value: a.value, points: a.points, marks: a.marks, ...stake};
+        const answer = !a || a.submitted === null && !q.settled && !q.closed ? null : pending(q) || !revealedNow(q) || secretQuestion(q) ? {value: a.value, ...stake} : {value: a.value, points: a.points, marks: a.marks, ...stake};
         return send(200, {...publicState(), question: publicQuestion(q, false, team.id), team: teamInfo, answer, myVar: varForTeam(team.id, q),
           draft: one('SELECT value FROM drafts WHERE team=? AND question=?', team.id, q?.id || 0) || null, ...check});
       }

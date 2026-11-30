@@ -49,8 +49,8 @@ test('pause, expiry, speed scoring, hidden keys, explicit reveal and finish/resu
   await call('host/resume'); tick(5000);
   await call('answer', {question: qid, value: ' CAERDYDD '}, team.secret);
   s = await call('state', {}, team.secret); assert.equal(s.answer.points, undefined); assert.equal(s.teams[0].score, 0); assert.equal(s.question.aliases, undefined);
-  await call('host/close'); s = await call('state', {}, team.secret); assert.equal(s.answer.points, 8); assert.equal(s.teams[0].score, 8);
-  await call('host/reveal', {question: qid}); s = await call('state', {}, team.secret); assert.equal(s.question.answer, 'Cardiff');
+  await call('host/close'); s = await call('state', {}, team.secret); assert.equal(s.answer.points, undefined, 'the phone waits for the TV to reveal the answer'); assert.equal(s.teams[0].score, 8);
+  await call('host/reveal', {question: qid}); s = await call('state', {}, team.secret); assert.equal(s.question.answer, 'Cardiff'); assert.equal(s.answer.points, 8);
   await call('host/reveal', {question: qid, revealed: false}); assert.equal((await call('state', {}, team.secret)).question.answer, undefined);
   await call('host/settings', {leaderboardVisible: false, displayMode: 'blank'}); assert.deepEqual((await (await fetch(url() + '/api/leaderboard')).json()).teams, []);
   await call('host/settings', {ended: true}); assert.equal((await call('join', {name: 'Late team'})).status, 409); assert.equal((await call('host/open', question('next'))).status, 409);

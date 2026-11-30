@@ -35,7 +35,7 @@ test('played: never padded to six letters, and marked', async () => {
     const seen = (await call('state', {}, team.secret)).question;
     assert.deepEqual([seen.pair, seen.options, seen.fixedSix ?? false], ['trueFalse', ['True', 'False'], false], 'two buttons even with A–F on');
     await call('answer', {question: id, value: 'False'}, team.secret);
-    await call('host/close', {expectedQuestion: id});
+    await call('host/close', {expectedQuestion: id}); await call('host/reveal', {question: id});
     assert.equal((await call('state', {}, team.secret)).answer.points, 1);
   } finally {await quiz.close(); rmSync(dir, {recursive: true, force: true});}
 });

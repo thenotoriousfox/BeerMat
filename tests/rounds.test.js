@@ -62,10 +62,11 @@ test('nearest wins ranks by distance, breaks ties by time and scores on a slidin
   assert.equal(await score(a), 0, 'no points while answers are open');
   tick(31000); // expiry settles without the host closing
   assert.equal(await score(a), 10); assert.equal(await score(b), 5); assert.equal(await score(c), 0); assert.equal(await score(d), 0);
-  assert.equal((await call('state', {}, a.secret)).answer.points, 10);
+  assert.equal((await call('state', {}, a.secret)).answer.points, undefined, 'the phone waits for the reveal');
   // Answers stay private until the reveal; then the board shows what each team put, and the closest team comes first.
   assert.ok((await call('state', {}, a.secret)).teams.every(t => !('answer' in t)));
   await call('host/reveal', {question: id});
+  assert.equal((await call('state', {}, a.secret)).answer.points, 10);
   const s = await call('state', {}, d.secret);
   assert.deepEqual(Object.fromEntries(s.teams.map(t => [t.name, t.answer])), {Alpha: '250', Bravo: '256', Charlie: '300', Delta: null});
   assert.deepEqual(s.question.scorers.map(x => [x.name, x.answer]), [['Alpha', '250'], ['Bravo', '256']]);

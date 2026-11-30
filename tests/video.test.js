@@ -39,7 +39,7 @@ test('uploads, checks, and the TVs follow Play again and Stop', async () => {
     await call('host/video', {question: id, action: 'stop'});
     assert.deepEqual((await call('state', {}, team.secret)).question.videoCue, {seq: 2, action: 'stop'});
     assert.equal((await call('host/video', {question: id, action: 'rewind'})).status, 400);
-    await call('answer', {question: id, value: 'green'}, team.secret); await call('host/close', {expectedQuestion: id});
+    await call('answer', {question: id, value: 'green'}, team.secret); await call('host/close', {expectedQuestion: id}); await call('host/reveal', {question: id});
     assert.equal((await call('state', {}, team.secret)).answer.points, 1);
   } finally {await quiz.close(); rmSync(dir, {recursive: true, force: true});}
 });
