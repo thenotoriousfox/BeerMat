@@ -21,6 +21,7 @@ import {checkQuizFile} from '../shared/quiz-file.js';
 import {fetchDriveQuiz} from './drive.js';
 import {createUpdates} from './updates.js';
 import {createSimulator, cleanOptions, fastSeconds} from './rehearsal.js';
+import {audioLength} from './audio-length.js';
 import {numberPattern, QuizError, requireValue, types as questionTypes, validateQuestion, validateLibrary, answerValue, isCorrect, basePoints, rankNearest, autoMarked, speedBonusOf, soundSlots, audioPath, hostDriven, isBingo, bingoStages, stagePoints, bingoCard, musicCard, bingoLines, bingoNeeded, snakeGrid, shuffleTiles, mediaPattern, sheetPoints, spotifyTrack, cluePoints} from './model.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), web = path.join(root, 'web');
@@ -249,6 +250,12 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     let relative; try {relative = decodeURIComponent(p.slice(prefix.length));} catch {return null;}
     const base = path.resolve(dir), file = path.resolve(base, relative);
     return file.startsWith(base + path.sep) && /\.(mp3|ogg|wav)$/i.test(file) && existsSync(file) && statSync(file).isFile() ? file : null;
+  };
+  // How long the TV's reveal sound (the drum roll) plays: a shipped or sound-pack file, or one uploaded to media/.
+  const revealSoundMs = () => {
+    const src = soundPack().slots.reveal;
+    const file = typeof src !== 'string' ? null : src.startsWith('/media/') && mediaPattern.test(src) ? path.join(mediaDir, path.basename(src)) : packFile(src);
+    return file && existsSync(file) ? audioLength(file) : 0;
   };
   const settings = () => ({...defaultSettings, ...getMeta('settings', {})});
   // BeerMat Online's address: the desk's own, or BeerMat's when the box was saved empty.
@@ -1133,7 +1140,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     requireValue(team, 'Team not found', 404);
     const a = one('SELECT value FROM answers WHERE team=? AND question=? AND submitted IS NOT NULL', team.id, q.id);
     requireValue(a, `${team.name} didn’t answer this question`, 409);
-    const shown = {id: (getMeta('answerSpotlight', null)?.id || 0) + 1, question: q.id, team: team.id, name: team.name, photo: publicPhoto(team), answer: shownAnswer(dataOf(q), a.value), at: now()};
+    const shown = {id: (getMeta('answerSpotlight', null)?.id || 0) + 1, question: q.id, team: team.id, name: team.name, sound: team.sound, photo: publicPhoto(team), answer: shownAnswer(dataOf(q), a.value), at: now()};
     setMeta('answerSpotlight', shown);
     return shown;
   }
@@ -2384,8 +2391,11 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
         }
         if (p === '/api/host/reveal') {
           const q = questionById(body.question); requireValue(q && !pending(q), 'Close question before revealing', 409);
-          // `delay` (up to 10 s) holds the answer back while the TV plays the reveal sound.
-          const delay = body.delay ?? 0; requireValue(Number.isInteger(delay) && delay >= 0 && delay <= 10000, 'Reveal delay must be 0–10 seconds');
+          // The answer is held back while the TV plays the reveal sound (the drum roll), up to 10 s: as long as the sound
+          // lasts, timed here from its file, or `delay` if a desk asks for longer. A phone deck relayed through BeerMat
+          // Online can't load the laptop's sounds to time them, so it used to send 0. None in a fast rehearsal.
+          const asked = body.delay ?? 0; requireValue(Number.isInteger(asked) && asked >= 0 && asked <= 10000, 'Reveal delay must be 0–10 seconds');
+          const delay = rehearsalOptions()?.speed === 'fast' ? 0 : Math.min(10000, Math.max(asked, revealSoundMs()));
           run('UPDATE questions SET revealed=?,revealed_at=? WHERE id=?', body.revealed === false ? 0 : 1, body.revealed === false ? null : now() + delay, q.id); return send(200, {ok: true});
         }
         if (p === '/api/host/review') {

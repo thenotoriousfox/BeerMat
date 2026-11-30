@@ -144,6 +144,10 @@ class TvSoundTest(unittest.TestCase):
         self.assertEqual(self.heard.count('buzzer'), 2, 'both joint leaders, one after the other')
         self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, fastTrack={'id': 4, 'name': 'Cats', 'sound': 0, 'at': 0})), ['buzzer'])
         self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, fastTrack={'id': 4, 'name': 'Cats', 'sound': 0, 'at': 0})), [])
+        # A team's answer put in the spotlight from a desk or phone deck: its buzzer, not the drum roll.
+        spot = {'id': 7, 'question': 1, 'team': 't', 'name': 'Owls', 'sound': 3, 'answer': 'Cardiff', 'at': 0}
+        self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, answerSpotlight=spot)), ['buzzer'])
+        self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, answerSpotlight=spot)), [], 'once only')
 
     def test_var_check_drum_roll_then_the_decision(self):
         self.step(self.state(None, view='leaderboard'))

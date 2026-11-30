@@ -95,6 +95,7 @@ test('on the fly: asked without saving, its answer set after answers close', () 
 
 test('a team’s answer in the TV’s spotlight: once answers close, gone after a few seconds', () => fixture(async ({call, tv, teams, tick}) => {
   const [a, b] = await teams('Alpha', 'Bravo');
+  await call('team/sound', {sound: 3}, a.secret);
   await call('host/open', {...base, text: 'Pick one', type: 'choice', options: ['Red', 'Blue'], answer: 'Blue'});
   const id = (await call('state', {}, a.secret)).question.id;
   await call('answer', {question: id, value: 'Red'}, a.secret);
@@ -104,7 +105,7 @@ test('a team’s answer in the TV’s spotlight: once answers close, gone after 
   const shown = await call('host/spotlight', {question: id, team: a.id});
   assert.deepEqual([shown.status, shown.name, shown.answer], [200, 'Alpha', 'A. Red']);
   const spot = (await tv()).answerSpotlight;
-  assert.deepEqual([spot.name, spot.answer, spot.question], ['Alpha', 'A. Red', id]);
+  assert.deepEqual([spot.name, spot.answer, spot.question, spot.sound], ['Alpha', 'A. Red', id, 3], 'with the team’s buzzer, as every spotlight');
   assert.equal((await call('host/spotlight', {question: id, team: a.id})).id, spot.id + 1, 'each one a new moment');
   tick(9000); assert.equal((await tv()).answerSpotlight, null);
   assert.equal((await call('host/spotlight', {question: id, team: a.id}, a.secret)).status, 403, 'teams can’t');

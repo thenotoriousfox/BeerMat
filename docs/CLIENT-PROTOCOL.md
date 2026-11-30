@@ -197,7 +197,8 @@ that team has locked its answer in, or every row once answers close (the top-lev
 bingo or clips game), when the phone overrules a mark with `POST /api/host/mark {team, question, points}` as the desk
 does. Once answers close, `POST /api/host/spotlight {question, team}` puts a team's answer in the TV's spotlight
 (409 while answers are open, for a secret round, or for a team that didn't answer); the TV's state has `answerSpotlight`
-`{id, question, team, name, photo, answer, at}` for 8 seconds. Settling at close leaves a hand mark alone: no nearest ranking or fixed speed bonus over it). Clips, songs, bingo calls and audio play from the laptop, so a phone asks the
+`{id, question, team, name, sound, photo, answer, at}` for 8 seconds, and the TV plays the team's buzzer (`sound`, as
+every spotlight). Settling at close leaves a hand mark alone: no nearest ranking or fixed speed bonus over it). Clips, songs, bingo calls and audio play from the laptop, so a phone asks the
 desk: `deck-command {action: callNumber|playClips|playClip|stopClips|playAudio|pauseAudio, value}` (409 with no desk
 open); the Qt desk (its `/api/events?…&desk=1` stream) carries it out. The desk takes a phone off with `deck/disconnect
 {id}`.
