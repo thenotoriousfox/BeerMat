@@ -1169,8 +1169,9 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   // The TV's moment: "VAR CHECK" for a few seconds, then the decision (only once ruled, and only for a while).
   const VAR_SHOW_MS = 9000;
   function varShown() {
-    const v = one("SELECT v.id,v.status,v.points,v.decided,t.name FROM var_checks v JOIN teams t ON t.id=v.team WHERE v.status<>'pending' ORDER BY v.decided DESC LIMIT 1");
-    return v && now() - v.decided < VAR_SHOW_MS ? {id: v.id, team: v.name, status: v.status, points: v.points, decided: v.decided} : null;
+    const v = one("SELECT v.id,v.status,v.points,v.decided,t.name,t.photo,t.photo_status FROM var_checks v JOIN teams t ON t.id=v.team WHERE v.status<>'pending' ORDER BY v.decided DESC LIMIT 1");
+    // With the team's photo, as every spotlight (the TV showed 📺 instead, so a team's photo was missing from some).
+    return v && now() - v.decided < VAR_SHOW_MS ? {id: v.id, team: v.name, photo: publicPhoto(v), status: v.status, points: v.points, decided: v.decided} : null;
   }
   // The desk's list: appeals waiting for a ruling (any question), with the team's answer and its points now.
   const varChecks = () => rows(`SELECT v.id,v.question,v.team,v.at,v.status,v.points,t.name,a.value,a.points current FROM var_checks v JOIN teams t ON t.id=v.team
