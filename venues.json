@@ -1,5 +1,6 @@
 {
   "venues": [
-    {"id":"victoria-inn-derby","onMap":true,"name":"The Victoria Inn","town":"Derby","postcode":"DE1 2RR","address":"12 Midland Place","lat":52.91684,"lon":-1.464597,"quizNights":[{"day":"monday","time":"20:00"}]}
+    {"id":"central-vaults-derby","onMap":true,"name":"Central Vaults","town":"Derby","postcode":"DE1 2DS","address":"5 Albert Street, Derby, DE1 2DS","website":"https://www.centralvaults.co.uk/","lat":52.9217895,"lon":-1.4762928,"quizNights":[{"day":"wednesday","time":"19:00"}]},
+    {"id":"victoria-inn-derby","onMap":true,"name":"The Victoria Inn","town":"Derby","postcode":"DE1 2RR","address":"12 Midland Place","lat":52.9164411,"lon":-1.4644633,"quizNights":[{"day":"monday","time":"20:00"}]}
   ]
 }
