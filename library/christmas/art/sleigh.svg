@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 100">
+  <!-- A sleigh and its four reindeer in flight, as a silhouette (drawn for BeerMat, CC0). They fly to the right. -->
+  <g fill="#0a1428">
+    <!-- The sleigh: a curled runner, the body and its driver with a sack. -->
+    <path d="M4 74c-6 0-6-8 0-8h66c6 0 10-6 10-12h4c0 9-6 16-14 16H4z"/>
+    <path d="M12 66c-2-10 0-22 4-30h8c2 6 6 8 12 8h26c4 0 8-4 10-10h6c0 14-6 32-22 32z"/>
+    <path d="M20 40c-6-10-4-24 8-28 10-2 18 4 18 14 0 8-6 14-14 16z"/>
+    <path d="M46 42c-2-8 0-16 6-18l2-6c2-4 8-4 9 0l1 6c5 3 6 10 4 18z"/>
+    <circle cx="57" cy="13" r="5"/>
+    <path d="M52 12c2-8 10-10 15-5l6 1-4 3c-2-2-6-1-9 1z"/>
+    <!-- Reins to the team. -->
+    <path d="M64 30l250 24" stroke="#0a1428" stroke-width="1.5" fill="none"/>
+  </g>
+  <g fill="#0a1428" id="team">
+    <path id="deer" d="M110 52c-4-2-6-8-4-12l-6-8 4-2 6 6c4-4 12-4 22-3 6 1 10-1 12-5l-1-8-5-6 3-1 5 5 1-6 3 1-1 7 3 3 4-8 3 1-4 10c2 2 5 3 7 3 2 0 3 2 1 4l-6 2c-2 6-6 10-12 12l2 8 10 4-2 3-12-4-4-8-10 1-6 8 8 8-3 3-10-10z"/>
+    <use href="#deer" x="60" y="3"/>
+    <use href="#deer" x="120" y="-2"/>
+    <use href="#deer" x="180" y="1"/>
+  </g>
+  <path d="M80 34v-12" stroke="#0a1428" stroke-width="2"/>
+  <circle cx="80" cy="20" r="6" fill="#ffd27a" opacity=".35"/><circle cx="80" cy="20" r="3" fill="#ffe2a0"/>
+</svg>

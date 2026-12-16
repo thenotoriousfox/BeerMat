@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 520" preserveAspectRatio="xMidYMax slice">
+  <!-- BeerMat Christmas scenery (drawn for BeerMat, CC0): snowy hills under the moon, a village church and cottages
+       with lit windows, a lit Christmas tree, a snowman and snow-laden pines. The steeple is at 71% across, where the
+       moon rises behind it. -->
+  <defs>
+    <linearGradient id="farHill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a6496"/><stop offset="1" stop-color="#22355e"/></linearGradient>
+    <linearGradient id="midHill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9cbea"/><stop offset=".5" stop-color="#8aa2cc"/><stop offset="1" stop-color="#5d77a8"/></linearGradient>
+    <linearGradient id="bank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f8ff"/><stop offset=".35" stop-color="#d3e0f5"/><stop offset="1" stop-color="#9fb4da"/></linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25335a"/><stop offset="1" stop-color="#151f3c"/></linearGradient>
+    <radialGradient id="window" cx="50%" cy="60%" r="70%"><stop offset="0" stop-color="#fff1b8"/><stop offset=".6" stop-color="#ffc24a"/><stop offset="1" stop-color="#d9781a"/></radialGradient>
+    <radialGradient id="halo" r="50%"><stop offset="0" stop-color="#ffc24a" stop-opacity=".5"/><stop offset="1" stop-color="#ffb030" stop-opacity="0"/></radialGradient>
+    <radialGradient id="starGlow" r="50%"><stop offset="0" stop-color="#fff4c0" stop-opacity=".9"/><stop offset=".4" stop-color="#ffd24a" stop-opacity=".35"/><stop offset="1" stop-color="#ffd24a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bulb" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="treeGreen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1f6a3c"/><stop offset=".55" stop-color="#145232"/><stop offset="1" stop-color="#0b3520"/></linearGradient>
+    <!-- A pine with snow on its boughs, 100 wide and 160 tall, its foot at 0 0. -->
+    <g id="pine">
+      <rect x="-7" y="-14" width="14" height="16" fill="#2a1d18"/>
+      <path d="M0-160 28-108H16L44-64H28L52-14H-52L-28-64H-44L-16-108H-28z" fill="#0e2c26"/>
+      <path d="M0-160 14-134c-6 4-12 0-14 4-4-4-8 0-14-4zM-26-106c14 6 22-4 26 0 6-4 14 4 26-2l-6-10c-8 4-14-2-20 2-6-4-14 2-20-2zM-40-62c16 8 28-4 40 0 10-4 24 6 40-2l-8-12c-10 6-22-4-32 2-10-4-20 6-32 0zM-50-14c20 8 34-4 50 0 14-4 30 8 50 0l-6-10c-14 6-28-4-44 2-14-6-30 4-44-2z" fill="#e8f0ff"/>
+    </g>
+    <!-- A distant pine, all in shadow. -->
+    <path id="farPine" d="M0-46 9-28H5L14-12H8L16 0H-16L-8-12H-14L-5-28H-9z" fill="#1c2b4e"/>
+    <!-- A cottage, 120 wide, its foot at 0 0: walls, a snowy roof, a chimney and two lit windows. -->
+    <g id="cottage">
+      <ellipse cx="-30" cy="-36" rx="34" ry="26" fill="url(#halo)"/><ellipse cx="30" cy="-36" rx="34" ry="26" fill="url(#halo)"/>
+      <rect x="30" y="-118" width="16" height="40" fill="#1a2546"/>
+      <rect x="27" y="-124" width="22" height="8" rx="4" fill="#eef4ff"/>
+      <rect x="-56" y="-70" width="112" height="70" fill="url(#wall)"/>
+      <path d="M-70-66 0-112 70-66z" fill="#1a2546"/>
+      <path d="M-74-62c2-6 6-8 10-8L0-114l64 44c4 0 8 2 10 8-8 4-14-2-20 2-8-4-14 4-22 0-8 4-14-2-22 2-8-4-14 2-20 0-8 4-16-4-24 0-8-4-16 4-24 0-6 2-12-4-20 0z" fill="#eef4ff"/>
+      <rect x="-42" y="-50" width="24" height="26" rx="2" fill="url(#window)"/><rect x="18" y="-50" width="24" height="26" rx="2" fill="url(#window)"/>
+      <path d="M-30-50v26M-42-37h24M30-50v26M18-37h24" stroke="#5a3a1a" stroke-width="2.5"/>
+      <path d="M-58 2c12-8 30-4 58-6 28 2 46-2 58 6z" fill="#e6eefc"/>
+    </g>
+  </defs>
+
+  <!-- Far hills with a forest along the top. -->
+  <path d="M0 290C200 236 380 262 590 230S980 214 1180 248 1560 206 1920 236V520H0z" fill="url(#farHill)"/>
+  <g>
+    <use href="#farPine" x="70" y="282"/><use href="#farPine" x="104" y="276" transform="scale(1)"/><use href="#farPine" x="150" y="268"/>
+    <use href="#farPine" x="420" y="254"/><use href="#farPine" x="452" y="250"/><use href="#farPine" x="486" y="246"/><use href="#farPine" x="640" y="232"/>
+    <use href="#farPine" x="820" y="224"/><use href="#farPine" x="852" y="224"/><use href="#farPine" x="1020" y="232"/><use href="#farPine" x="1052" y="236"/>
+    <use href="#farPine" x="1600" y="216"/><use href="#farPine" x="1634" y="214"/><use href="#farPine" x="1668" y="214"/><use href="#farPine" x="1790" y="222"/><use href="#farPine" x="1830" y="226"/>
+  </g>
+
+  <!-- The village hill, moonlit snow, rising to the church. -->
+  <path d="M0 404C290 366 640 392 920 354 1120 326 1240 300 1363 298 1490 296 1640 322 1920 346V520H0z" fill="url(#midHill)"/>
+
+  <!-- The church: nave, tower and spire, its windows lit. -->
+  <g>
+    <ellipse cx="1300" cy="270" rx="70" ry="40" fill="url(#halo)"/><ellipse cx="1363" cy="240" rx="40" ry="34" fill="url(#halo)"/>
+    <rect x="1224" y="226" width="120" height="76" fill="url(#wall)"/>
+    <path d="M1214 230 1284 186 1354 230z" fill="#1a2546"/>
+    <path d="M1210 232c4-6 8-8 12-8l62-40 62 40c4 0 8 2 10 8-8 4-12-2-18 2-8-4-14 2-20-2-8 4-14-2-22 2-8-2-14 2-20-2-8 4-14-2-22 2-8-4-14 4-22 0-6 4-12-2-20 0z" fill="#eef4ff"/>
+    <rect x="1336" y="168" width="54" height="134" fill="#1c2848"/>
+    <path d="M1330 172 1363 56 1396 172z" fill="#1a2546"/>
+    <path d="M1363 56 1372 88c-6 2-12 0-18 0z" fill="#eef4ff"/>
+    <path d="M1326 174c6-6 10-4 14-6h46c4 2 8 0 14 6-10 4-16-2-24 2-8-4-14 2-24-2-8 4-16-2-26 0z" fill="#eef4ff"/>
+    <path d="M1363 40v22M1355 48h16" stroke="#1a2546" stroke-width="4"/>
+    <path d="M1351 228a12 14 0 0 1 24 0v22h-24z" fill="url(#window)"/>
+    <circle cx="1363" cy="196" r="10" fill="url(#window)"/><path d="M1363 186v20M1353 196h20" stroke="#5a3a1a" stroke-width="2"/>
+    <path d="M1244 254a9 11 0 0 1 18 0v22h-18zM1276 254a9 11 0 0 1 18 0v22h-18zM1308 254a9 11 0 0 1 18 0v22h-18z" fill="url(#window)"/>
+    <path d="M1218 302c30-8 80-4 120-6 30 0 50-2 58 4z" fill="#e6eefc"/>
+  </g>
+
+  <!-- Cottages around it. -->
+  <use href="#cottage" transform="translate(1120 342) scale(.8)"/>
+  <use href="#cottage" transform="translate(1560 318) scale(.85)"/>
+  <use href="#cottage" transform="translate(1720 334) scale(.72)"/>
+  <use href="#cottage" transform="translate(960 362) scale(.66)"/>
+
+  <!-- Pines on the village hill. -->
+  <use href="#pine" transform="translate(1030 360) scale(.5)"/><use href="#pine" transform="translate(1458 310) scale(.55)"/>
+  <use href="#pine" transform="translate(1494 314) scale(.42)"/><use href="#pine" transform="translate(1846 344) scale(.6)"/>
+  <use href="#pine" transform="translate(780 376) scale(.48)"/><use href="#pine" transform="translate(812 380) scale(.36)"/>
+
+  <!-- The front bank of snow. -->
+  <path d="M0 452C220 424 470 440 720 446 980 452 1240 470 1500 460S1800 430 1920 438V520H0z" fill="url(#bank)"/>
+  <path d="M0 452C220 424 470 440 720 446 980 452 1240 470 1500 460S1800 430 1920 438" fill="none" stroke="#ffffff" stroke-width="3" opacity=".7"/>
+
+  <!-- The Christmas tree, lit, with its star. -->
+  <g transform="translate(290 452)">
+    <ellipse cx="0" cy="-170" rx="150" ry="190" fill="url(#halo)" opacity=".6"/>
+    <rect x="-14" y="-26" width="28" height="30" fill="#3a2418"/>
+    <path d="M0-300 46-226H26L80-150H50L112-30H-112L-50-150H-80L-26-226H-46z" fill="url(#treeGreen)"/>
+    <path d="M-46-226c14 8 30-2 46 2 16-4 32 6 46-2M-80-150c26 10 52-4 80 0 28-4 54 10 80 0M-112-30c36 10 74-6 112-2 38-4 76 12 112 2" fill="none" stroke="#eef4ff" stroke-width="7" stroke-linecap="round"/>
+    <path d="M-30-250c20 12 40 8 52 0M-62-186c40 20 86 14 120-4M-92-98c56 26 130 20 184-8" fill="none" stroke="#d8b34a" stroke-width="2" opacity=".8"/>
+    <g>
+      <circle cx="-24" cy="-243" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="-24" cy="-243" r="4" fill="#ff4a5a"/>
+      <circle cx="6" cy="-237" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="6" cy="-237" r="4" fill="#ffcf4a"/>
+      <circle cx="-52" cy="-180" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="-52" cy="-180" r="4" fill="#5ad0ff"/>
+      <circle cx="-12" cy="-171" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="-12" cy="-171" r="4" fill="#ff4a5a"/>
+      <circle cx="28" cy="-174" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="28" cy="-174" r="4" fill="#6ff08a"/>
+      <circle cx="-80" cy="-90" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="-80" cy="-90" r="4" fill="#ffcf4a"/>
+      <circle cx="-38" cy="-79" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="-38" cy="-79" r="4" fill="#5ad0ff"/>
+      <circle cx="8" cy="-78" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="8" cy="-78" r="4" fill="#ff4a5a"/>
+      <circle cx="52" cy="-88" r="9" fill="url(#bulb)" opacity=".5"/><circle cx="52" cy="-88" r="4" fill="#6ff08a"/>
+      <circle cx="-36" cy="-120" r="7" fill="#d4213a"/><circle cx="34" cy="-128" r="7" fill="#e8b830"/>
+      <circle cx="-64" cy="-50" r="8" fill="#e8b830"/><circle cx="60" cy="-46" r="8" fill="#d4213a"/><circle cx="-4" cy="-210" r="6" fill="#d4213a"/>
+    </g>
+    <circle cx="0" cy="-306" r="44" fill="url(#starGlow)"/>
+    <path d="M0-328 6-312 23-312 9-302 14-286 0-295-14-286-9-302-23-312-6-312z" fill="#ffd84a" stroke="#fff4c0" stroke-width="1.5"/>
+    <rect x="-80" y="-8" width="40" height="28" fill="#c0283c"/><path d="M-60-8v28M-80 6h40" stroke="#ffd56a" stroke-width="4"/>
+    <rect x="34" y="-2" width="34" height="22" fill="#1f7a4a"/><path d="M51-2v22M34 9h34" stroke="#ffd56a" stroke-width="4"/>
+  </g>
+
+  <!-- A snowman. -->
+  <g transform="translate(610 458)">
+    <ellipse cx="0" cy="2" rx="46" ry="8" fill="#9fb4da" opacity=".7"/>
+    <circle cx="0" cy="-30" r="34" fill="#f4f8ff"/><circle cx="0" cy="-86" r="25" fill="#f4f8ff"/><circle cx="0" cy="-128" r="18" fill="#f4f8ff"/>
+    <path d="M-34-40a34 34 0 0 0 30 44M-24-94a25 25 0 0 0 20 32M-17-134a18 18 0 0 0 12 22" fill="none" stroke="#c5d4ee" stroke-width="6" opacity=".7"/>
+    <path d="M-20-144h40v4h-40z" fill="#1a1a24"/><rect x="-13" y="-172" width="26" height="30" fill="#1a1a24"/><rect x="-13" y="-152" width="26" height="6" fill="#c0283c"/>
+    <circle cx="-6" cy="-132" r="2.5" fill="#1a1a24"/><circle cx="6" cy="-132" r="2.5" fill="#1a1a24"/>
+    <path d="M0-126l18 4-18 3z" fill="#f08a24"/>
+    <path d="M-22-108c14 6 30 6 44 0l2 8c-16 6-32 6-48 0z" fill="#c0283c"/><path d="M12-104l6 26-10 2-4-26z" fill="#c0283c"/>
+    <circle cx="0" cy="-86" r="2.5" fill="#1a1a24"/><circle cx="0" cy="-72" r="2.5" fill="#1a1a24"/><circle cx="0" cy="-40" r="3" fill="#1a1a24"/>
+    <path d="M-24-88-58-112M-48-106l-8-2M23-88 56-110M48-104l10 0" stroke="#4a3020" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- Big snowy pines in front, at the edges. -->
+  <use href="#pine" transform="translate(70 488) scale(1.4)"/>
+  <use href="#pine" transform="translate(-20 500) scale(1.1)"/>
+  <use href="#pine" transform="translate(1860 482) scale(1.45)"/>
+  <use href="#pine" transform="translate(1760 494) scale(1.05)"/>
+  <use href="#pine" transform="translate(1940 500) scale(1)"/>
+</svg>
