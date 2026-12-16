@@ -30,7 +30,7 @@ cp "$repo/online/service.js" "$repo/online/client.js" "$repo/online/admin.js" "$
 # Shared themes' TV and app pictures, drawn by BeerMat Desk's own TV and app mock (online/qt-preview.js): the desk's
 # Python and QML that draw them, run by PySide6 (Qt without a browser engine, about 250 MB) installed on the server.
 mkdir -p "$stage/native/beermat_desk"
-cp "$repo"/native/beermat_desk/{__init__.py,looks.py,previews.py,gradients.py} "$stage/native/beermat_desk/" && cp -r "$repo/native/beermat_desk/qml" "$stage/native/beermat_desk/"
+cp "$repo"/native/beermat_desk/{__init__.py,looks.py,previews.py,gradients.py,roundphoto.py,svgmotion.py} "$stage/native/beermat_desk/" && cp -r "$repo/native/beermat_desk/qml" "$stage/native/beermat_desk/"
 # The TV's words in the quiz's language and its QR code, and the phone deck relayed through here (/relay-deck: the
 # laptop's deck page and what it loads; tests/online-deploy.test.js checks this list against the service).
 mkdir -p "$stage/web" && cp "$repo"/web/{i18n.js,qr.js,deck.html,deck.js,app.js,compat.js,style.css} "$stage/web/"
