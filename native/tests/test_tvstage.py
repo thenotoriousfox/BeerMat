@@ -430,6 +430,9 @@ class TvStageTest(unittest.TestCase):
             discs = [o for o in items(self.stage) if o.objectName() == 'spotlightDisc' and o.isVisible()]
             self.assertEqual(len(discs), 1, 'the leader in the spotlight')
             disc = discs[0]
+            # A finished file, never a Python image provider: Qt's loader waiting for Python froze the desk and the TV.
+            photo = next(o for o in items(disc) if o.objectName() == 'spotlightPhoto')
+            self.assertEqual(QUrl(photo.property('source')).scheme(), 'file')
             size = disc.property('width')
             self.assertGreaterEqual(size, 620, 'one team\'s photo fills most of the screen\'s height')
             self.assertLessEqual(disc.mapToItem(self.stage, 0, size).y(), 1080 - 200, 'with room for the name under it')
