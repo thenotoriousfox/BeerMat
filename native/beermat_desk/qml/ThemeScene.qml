@@ -7,8 +7,10 @@ import QtQuick
 
 Item {
     id: scene
-    property var layers: []
-    property url base: ""      // the theme's folder, for its pictures
+    // The look: its scene's layers and its folder (base), for its pictures. One object, so a change of look never
+    // pairs one theme's layers with another's folder.
+    property var look: ({})
+    readonly property var layers: look && look.scene ? look.scene : []
     anchors.fill: parent
 
     Repeater {
@@ -44,7 +46,7 @@ Item {
             Image {
                 visible: !!layer.modelData.image && !layer.modelData.shapeMotion
                 anchors.fill: parent
-                source: layer.modelData.image ? scene.base + layer.modelData.image : ""
+                source: layer.modelData.image ? scene.look.base + layer.modelData.image : ""
                 sourceSize: Qt.size(Math.ceil(parent.width * 2), Math.ceil(parent.height * 2))
                 fillMode: layer.modelData.fit === "crop" ? Image.PreserveAspectCrop : layer.modelData.fit === "stretch" ? Image.Stretch : Image.PreserveAspectFit
                 verticalAlignment: layer.modelData.align === "bottom" ? Image.AlignBottom : layer.modelData.align === "top" ? Image.AlignTop : Image.AlignVCenter
@@ -59,7 +61,7 @@ Item {
                 readonly property int fh: Math.ceil(layer.height * 2)
                 visible: !!sm
                 anchors.fill: parent
-                source: sm ? "image://svgmotion/" + sm.frames + "/" + fw + "/" + fh + "/" + scene.base + layer.modelData.image : ""
+                source: sm ? "image://svgmotion/" + sm.frames + "/" + fw + "/" + fh + "/" + scene.look.base + layer.modelData.image : ""
                 frameCount: sm ? sm.frames : 1; frameWidth: fw; frameHeight: fh
                 frameDuration: sm ? Math.max(1, Math.round(sm.duration / sm.frames)) : 1000
                 interpolate: true; loops: AnimatedSprite.Infinite; running: !!sm

@@ -1,16 +1,25 @@
-"""A team's photo cut to a circle for the TV's spotlight, made here (image://roundphoto/<url-encoded photo URL>).
+"""A team's photo cut to a circle for the TV's spotlight: made here, in a thread of its own, as a picture file.
 
 The spotlight used to cut the photo with a Canvas, painted once both its Image and the Canvas's own copy had loaded: on
 the venue's Windows laptop (Direct3D) a fastest team's photo stayed an empty disc. A plain Image of a picture made here
 draws the same with every graphics driver, and the TV shows the team's initial until (or unless) it arrives.
 
-install(engine) adds it to a QML engine; TvStage.qml's spotlight uses it."""
-from urllib.parse import unquote
+It isn't a QML image provider: Qt's picture loader calls one while holding its own lock and then waits for Python, and
+the main thread, in Python, could be waiting for that lock to change the same picture: the desk and the TV froze. Qt
+only ever loads a finished file here.
+
+install(engine) gives QML `roundPhotos`: want(url) has a photo made, files[url] is its file once it's there. TvStage.qml's
+spotlight uses it."""
+import tempfile
+import threading
+from pathlib import Path
 from urllib.request import urlopen
 
-from PySide6.QtCore import QRectF, QSize, Qt, QUrl
+from PySide6.QtCore import Property, QObject, QRectF, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QBrush, QImage, QPainter, QTransform
-from PySide6.QtQuick import QQuickImageProvider
+
+SIDE = 1000      # pixels across: the biggest disc, sharp on a 4K TV too
+KEEP = 64        # photos at a time
 
 
 def fetch(url):
@@ -44,29 +53,53 @@ def round_photo(photo, side):
     return out
 
 
-class RoundPhotoProvider(QQuickImageProvider):
-    def __init__(self):
-        # The fetch can wait on the network: QML loads it off the main thread (Image.asynchronous).
-        super().__init__(QQuickImageProvider.ImageType.Image, QQuickImageProvider.Flag.ForceAsynchronousImageLoading)
-        self._photos = {}
+class RoundPhotos(QObject):
+    filesChanged = Signal()
+    _made = Signal(str, str)
 
-    def requestImage(self, id, size, requested):
-        url = unquote(id)
-        if url not in self._photos:
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._folder = tempfile.TemporaryDirectory(prefix='beermat-photos-', ignore_cleanup_errors=True)
+        self._files, self._making, self._count = {}, set(), 0
+        # From the photo's thread to this one: QML hears of it only on the main thread.
+        self._made.connect(self._add, Qt.ConnectionType.QueuedConnection)
+
+    @Property('QVariantMap', notify=filesChanged)
+    def files(self):
+        return self._files
+
+    @Slot(str)
+    def want(self, url):
+        """Have the photo made, unless it is already (one that couldn't be had is tried again the next time)."""
+        if not url or url in self._files or url in self._making:
+            return
+        self._making.add(url); self._count += 1
+        threading.Thread(target=self._make, args=(url, Path(self._folder.name) / f'{self._count}.png'), daemon=True).start()
+
+    def _make(self, url, file):
+        made = ''
+        try:
             data = fetch(url)
-            if len(self._photos) > 24:
-                self._photos.clear()
-            image = QImage.fromData(data) if data else QImage()
-            if image.isNull():
-                # Nothing to cut: no picture at all, so the Image reports an error and the TV keeps the initial.
-                return QImage()
-            self._photos[url] = image
-        side = max(requested.width(), requested.height()) if requested and requested.isValid() else 600
-        image = round_photo(self._photos[url], max(1, min(side, 2000)))
-        if size is not None:
-            size.setWidth(image.width()); size.setHeight(image.height())
-        return image
+            photo = QImage.fromData(data) if data else QImage()
+            if not photo.isNull() and round_photo(photo, SIDE).save(str(file)):
+                made = QUrl.fromLocalFile(str(file)).toString()
+        finally:
+            try:
+                self._made.emit(url, made)
+            except RuntimeError:
+                pass      # the desk closed meanwhile
+
+    @Slot(str, str)
+    def _add(self, url, file):
+        self._making.discard(url)
+        if not file:
+            return
+        files = {**self._files, url: file}
+        for old in list(files)[:-KEEP]:
+            Path(QUrl(files.pop(old)).toLocalFile()).unlink(missing_ok=True)
+        self._files = files
+        self.filesChanged.emit()
 
 
 def install(engine):
-    engine.addImageProvider('roundphoto', RoundPhotoProvider())
+    engine.rootContext().setContextProperty('roundPhotos', RoundPhotos(engine))

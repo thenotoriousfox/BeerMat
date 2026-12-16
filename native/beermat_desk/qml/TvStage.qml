@@ -105,7 +105,7 @@ Item {
         Loader {
             anchors.fill: parent
             active: !!(root.look && root.look.scene && root.look.scene.length)
-            sourceComponent: ThemeScene { layers: root.look.scene; base: root.look.base }
+            sourceComponent: ThemeScene { look: root.look }
         }
 
         // ---- header ----
@@ -1200,9 +1200,10 @@ Item {
                             Image {
                                 id: discPhoto; objectName: "spotlightPhoto"
                                 anchors.fill: parent; anchors.margins: disc.border.width
-                                asynchronous: true; smooth: true; cache: false
-                                sourceSize: Qt.size(Math.round(width), Math.round(height))
-                                source: disc.isPhoto && width > 0 ? "image://roundphoto/" + encodeURIComponent(root.serverUrl + disc.modelData) : ""
+                                asynchronous: true; smooth: true; mipmap: true
+                                readonly property string photo: disc.isPhoto ? root.serverUrl + disc.modelData : ""
+                                onPhotoChanged: if (photo && typeof roundPhotos !== "undefined") roundPhotos.want(photo)
+                                source: photo && typeof roundPhotos !== "undefined" && roundPhotos.files[photo] || ""
                                 visible: disc.isPhoto && status === Image.Ready
                             }
                             Text { objectName: "spotlightInitial"; anchors.centerIn: parent; visible: !discPhoto.visible
