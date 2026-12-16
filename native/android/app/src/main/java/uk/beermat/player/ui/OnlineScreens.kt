@@ -294,7 +294,7 @@ fun MapScreen(vm: OnlineViewModel, ui: OnlineState) {
                 view.overlays.clear()
                 shown.forEach { v ->
                     view.overlays.add(Marker(view).apply {
-                        position = GeoPoint(v.optDouble("lat"), v.optDouble("lon")); title = v.optString("name")
+                        position = GeoPoint(v.optDouble("lat"), v.optDouble("lon")); title = v.optString("name"); setAnchor(VenuePin.ANCHOR_U, VenuePin.ANCHOR_V)
                         subDescription = v.optJSONObject("next")?.let { t("Next: {title}, {date}", "title" to it.optString("title"), "date" to date(it.optLong("startsAt"))) } ?: v.optString("town")
                         setOnMarkerClickListener { _, _ -> picked = v; true }
                     })
@@ -363,4 +363,10 @@ fun VenueSheet(vm: OnlineViewModel, ui: OnlineState) {
             TextButton({ vm.openVenue(null) }, modifier = Modifier.fillMaxWidth()) { Text(t("Close")) }
         }
     }
+}
+
+/** Where a venue's pin meets the map: the tip of the pin, at the bottom middle. osmdroid's own default is the icon's centre, which drew pins half their height south of the venue. */
+internal object VenuePin {
+    const val ANCHOR_U = Marker.ANCHOR_CENTER
+    const val ANCHOR_V = Marker.ANCHOR_BOTTOM
 }
