@@ -144,7 +144,7 @@ test('sound themes can be random for each question or chosen by question type', 
   } finally {await quiz.close(); rmSync(dir, {recursive: true, force: true});}
 });
 
-test('Halloween, installed from the theme library: its theme and look are there to choose, and never turn up by chance', async () => {
+test('Halloween and Christmas, installed from the theme library: their themes and looks are there to choose, and never turn up by chance', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'quiz-halloween-')), pack = path.join(dir, 'pack'), mp3 = Buffer.from([0xff, 0xfb, 0x90, 0x00, 1]);
   for (const f of ['general/correct.mp3', 'Themes/Arcade Theme/correct.mp3']) {mkdirSync(path.dirname(path.join(pack, f)), {recursive: true}); writeFileSync(path.join(pack, f), mp3);}
   const quiz = createQuiz({plan: 'pro', hostKey, database: path.join(dir, 'quiz.sqlite'), mediaDir: dir, packDir: pack, soundsDir: path.join(dir, 'none'), myThemesDir: path.join(root, 'library')});
@@ -153,7 +153,7 @@ test('Halloween, installed from the theme library: its theme and look are there 
   const call = async (route, body = {}, key = '') => {const r = await fetch(`${base}/api/${route}`, {method: 'POST', headers: {Authorization: 'Bearer ' + key}, body: JSON.stringify(body)}); return {status: r.status, ...await r.json()};};
   try {
     const key = (await call('login', {key: hostKey})).key, host = (route, body) => call('host/' + route, body, key);
-    assert.deepEqual((await host('state')).soundThemes, ['Arcade Theme', 'Halloween']);
+    assert.deepEqual((await host('state')).soundThemes, ['Arcade Theme', 'Christmas', 'Halloween']);
     await host('settings', {soundTheme: 'Halloween', look: 'halloween'});
     let s = await host('state');
     for (const slot of ['startRound', 'questionStart', 'timerMusic', 'timeUp', 'endRound', 'correct', 'wrong', 'reveal']) {
@@ -164,12 +164,12 @@ test('Halloween, installed from the theme library: its theme and look are there 
     // Random and by-type choices leave seasonal ones out.
     assert.equal((await host('settings', {soundTheme: '@type', look: '@type'})).look, '@type');
     s = await host('state');
-    assert.ok(!Object.values(s.soundThemesByType).includes('Halloween') && !Object.values(s.looksByType).includes('halloween'));
+    for (const [theme, look] of [['Halloween', 'halloween'], ['Christmas', 'christmas']]) assert.ok(!Object.values(s.soundThemesByType).includes(theme) && !Object.values(s.looksByType).includes(look), theme);
     await host('settings', {soundTheme: '@random', look: '@random'});
     for (let i = 0; i < 30; i++) {
       await host('close'); await host('open', {text: 'Q', type: 'text', seconds: 30, points: 1, answer: 'x'});
       const state = await host('state');
-      assert.doesNotMatch(state.sounds.slots.correct, /Halloween/); assert.notEqual(state.look, 'halloween');
+      assert.doesNotMatch(state.sounds.slots.correct, /halloween|christmas/i); assert.ok(!['halloween', 'christmas'].includes(state.look), state.look);
     }
   } finally {await quiz.close(); rmSync(dir, {recursive: true, force: true});}
 });

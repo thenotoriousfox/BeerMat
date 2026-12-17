@@ -128,6 +128,7 @@ CASES = {
     'wheel': state('wheel', wheel={'id': 'w1', 'items': ['Red', 'Blue', 'Green'], 'result': 1, 'spun': 0}),
     'countdown': state('join', timer={'label': 'Sheets in', 'endsAt': time.time() * 1000 + 65000, 'remaining': 65000}),
     'halloween': state(q=question(), look='halloween'),
+    'christmas': state(q=question(), look='christmas'),
     'rehearsal': state('join', rehearsal=True),
     'blank': state('blank'),
     # Send Question: waiting for Send, the TV gets nothing to read (server.js): the room listens, its clock not started.
@@ -255,6 +256,11 @@ class TvStageTest(unittest.TestCase):
         bats = [o for o in items(self.stage) if o.metaObject().className().startswith('QQuickAnimatedSprite') and o.property('running')]
         self.assertEqual(len(bats), 4, 'the four bats flap')
         self.assertTrue(all(o.property('visible') and o.property('frameCount') == 13 for o in bats))
+        self.show(state(q=question(), look='christmas'), 'look-christmas')
+        self.assertEqual(sorted(o.property('text') for o in shown('GlowText')), ['QUIZ NIGHT', 'Quiz night'], 'its eyebrow and title')
+        scene = [o for o in items(self.stage) if o.metaObject().className().startswith('ThemeScene')]
+        self.assertEqual(len(scene), 1)
+        self.assertEqual(len(scene[0].property('layers')), 34, 'moon, village, sleigh, two mists, bauble, holly, 24 snowflakes as dots and three drawn')
 
     def test_updates_in_the_same_look_leave_its_scenery_alone(self):
         from shiboken6 import getCppPointer

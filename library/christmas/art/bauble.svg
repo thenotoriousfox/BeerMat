@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 600">
+  <!-- A bauble on a long ribbon; the bauble is at the bottom, so the ribbon reaches up out of the picture
+       (drawn for BeerMat, CC0). -->
+  <defs>
+    <radialGradient id="glass" cx="36%" cy="32%" r="72%"><stop offset="0" stop-color="#ff9aa6"/><stop offset=".35" stop-color="#e3223c"/><stop offset="1" stop-color="#6a0414"/></radialGradient>
+    <linearGradient id="cap" x1="0" x2="1"><stop offset="0" stop-color="#8a6416"/><stop offset=".5" stop-color="#ffe08a"/><stop offset="1" stop-color="#9a7020"/></linearGradient>
+  </defs>
+  <path d="M30 0v536" stroke="#d8b34a" stroke-width="2"/>
+  <path d="M30 536c-6-6-6-12 0-12s6 6 0 12" fill="none" stroke="#d8b34a" stroke-width="2"/>
+  <rect x="22" y="536" width="16" height="10" rx="2" fill="url(#cap)"/>
+  <circle cx="30" cy="572" r="27" fill="url(#glass)"/>
+  <path d="M7 566c8 4 38 4 46 0" stroke="#ffd56a" stroke-width="2.5" fill="none" opacity=".8"/>
+  <path d="M8 580c8 4 36 4 44 0" stroke="#ffd56a" stroke-width="1.5" fill="none" opacity=".6"/>
+  <ellipse cx="20" cy="560" rx="6" ry="4" fill="#fff" opacity=".55" transform="rotate(-30 20 560)"/>
+</svg>

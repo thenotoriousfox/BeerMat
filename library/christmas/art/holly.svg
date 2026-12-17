@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260">
+  <!-- Holly tucked into the top-left corner, with a string of little lights along the top edge (drawn for BeerMat,
+       CC0). The lights twinkle where SVG animation runs; elsewhere they're simply lit. -->
+  <defs>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f8a4a"/><stop offset="1" stop-color="#0f4a26"/></linearGradient>
+    <radialGradient id="berry" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#ff8a8a"/><stop offset=".45" stop-color="#e01c32"/><stop offset="1" stop-color="#7a0614"/></radialGradient>
+    <radialGradient id="glow" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <path id="holly" d="M0 0c10-8 16-4 22-12 2 8 10 8 16 6-4 6 0 12 6 14-6 4-6 10-2 16-8-2-12 2-14 8-4-6-10-6-16-4 2-8-2-12-8-14 6-4 6-10 2-16 6 2 10 0 14 2"/>
+  </defs>
+  <path d="M30 10c40 14 70 16 110 10s84-4 120 8" fill="none" stroke="#163a24" stroke-width="2.5"/>
+  <g stroke="#0b2e18" stroke-width="1.2">
+    <use href="#holly" fill="url(#leaf)" transform="translate(-4 2) rotate(12) scale(1.25)"/>
+    <use href="#holly" fill="url(#leaf)" transform="translate(30 -8) rotate(60) scale(1.1)"/>
+    <use href="#holly" fill="url(#leaf)" transform="translate(-14 34) rotate(-40) scale(1.1)"/>
+  </g>
+  <g fill="url(#berry)"><circle cx="22" cy="20" r="7"/><circle cx="33" cy="25" r="6"/><circle cx="24" cy="32" r="6"/></g>
+  <g>
+    <circle cx="74" cy="20" r="10" fill="url(#glow)" opacity=".5"/><circle cx="74" cy="22" r="4" fill="#ffcf4a"><animate attributeName="opacity" values="1;.45;1" dur="2.4s" repeatCount="indefinite"/></circle>
+    <circle cx="112" cy="24" r="10" fill="url(#glow)" opacity=".5"/><circle cx="112" cy="26" r="4" fill="#ff4a5a"><animate attributeName="opacity" values=".5;1;.5" dur="1.9s" repeatCount="indefinite"/></circle>
+    <circle cx="150" cy="20" r="10" fill="url(#glow)" opacity=".5"/><circle cx="150" cy="22" r="4" fill="#5ad0ff"><animate attributeName="opacity" values="1;.5;1" dur="2.8s" repeatCount="indefinite"/></circle>
+    <circle cx="188" cy="17" r="10" fill="url(#glow)" opacity=".5"/><circle cx="188" cy="19" r="4" fill="#6ff08a"><animate attributeName="opacity" values=".55;1;.55" dur="2.2s" repeatCount="indefinite"/></circle>
+    <circle cx="226" cy="20" r="10" fill="url(#glow)" opacity=".5"/><circle cx="226" cy="22" r="4" fill="#ffcf4a"><animate attributeName="opacity" values="1;.4;1" dur="2.6s" repeatCount="indefinite"/></circle>
+  </g>
+</svg>
