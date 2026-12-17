@@ -699,15 +699,14 @@ function wheelCrossings(from, to, slice) {
 function renderWheel(wheel, fresh) {
   if (wheel.id === wheelId) return;
   const first = !fresh; wheelId = wheel.id;
-  const svg = $('wheel'), n = wheel.items.length, ns = 'http://www.w3.org/2000/svg', slice = 360 / n;
+  const spin = $('wheelSpin'), n = wheel.items.length, ns = 'http://www.w3.org/2000/svg', slice = 360 / n;
   const node = (tag, attrs) => {const el = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el;};
-  const spin = node('g', {}); spin.id = 'wheelSpin';
+  spin.replaceChildren();
   wheel.items.forEach((item, i) => {
     const a = (i * slice - 90) * Math.PI / 180, b = ((i + 1) * slice - 90) * Math.PI / 180;
     spin.append(node('path', {d: `M0 0 L${100 * Math.cos(a)} ${100 * Math.sin(a)} A100 100 0 ${slice > 180 ? 1 : 0} 1 ${100 * Math.cos(b)} ${100 * Math.sin(b)} Z`, class: `slice s${i % 6}`}));
     const label = node('text', {x: 58, y: 0, transform: `rotate(${(i + 0.5) * slice - 90})`, class: 'wheel-label', 'dominant-baseline': 'middle', 'text-anchor': 'middle'}); label.textContent = item.length > 14 ? item.slice(0, 13) + '…' : item; spin.append(label);
   });
-  svg.replaceChildren(spin, node('polygon', {points: '-7,-108 7,-108 0,-92', class: 'pointer'}));
   const target = 360 - (wheel.result + 0.5) * slice, from = wheelTurn;
   wheelTurn = first ? target : wheelTurn - (wheelTurn % 360) + 360 * 6 + target;
   $('wheelResult').textContent = first ? wheel.items[wheel.result] : '';
@@ -773,9 +772,13 @@ function fitTitle() {
 // The TV never scrolls, nor leaves half the screen empty: the visible view is scaled to fill the space under the
 // header (down to fit, or up to 1.5 times). A narrower scale makes the view wider, so text reflows shorter; a few
 // rounds settle it.
+let stageFit = '';
 function fitStage() {
   const stage = $('stage'), section = stage && [...stage.children].find(s => !s.hidden);
   if (!section) return;
+  // Only when something changed size since the last fit: fitting lays the whole page out several times.
+  const key = () => `${section.id}|${section.style.getPropertyValue('--fit')}|${section.offsetHeight}|${stage.clientWidth}x${stage.clientHeight}`;
+  if (key() === stageFit) return;
   let fit = 1;
   for (let i = 0; i < 4; i++) {
     section.style.setProperty('--fit', fit);
@@ -785,6 +788,7 @@ function fitStage() {
   }
   section.style.setProperty('--fit', fit);
   while (section.offsetHeight * fit > stage.clientHeight && fit > 0.2) section.style.setProperty('--fit', fit -= 0.02);
+  stageFit = key();
 }
 // The quizmaster's countdown sits over every TV view; at zero it says so and beeps once.
 let countdownDone = null;
