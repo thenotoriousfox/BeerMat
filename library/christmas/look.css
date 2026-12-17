@@ -35,16 +35,17 @@
 :root[data-look=christmas] .decor i:nth-child(2) { background: url(/themes/christmas/art/scene.svg) no-repeat center bottom / max(100vw, 150vh) auto; left: 0; right: 0; bottom: 0; height: var(--scene); }
 /* The sleigh, crossing in front of the moon now and then. */
 :root[data-look=christmas] .decor i:nth-child(3) { background-image: url(/themes/christmas/art/sleigh.svg); width: 24vmin; aspect-ratio: 380 / 100; left: -26vmin; bottom: calc(var(--scene) * .78); }
-/* Falling snow: two sheets of flakes, the nearer one bigger and faster. */
-:root[data-look=christmas] .decor i:nth-child(4), :root[data-look=christmas] .decor i:nth-child(5) { inset: 0; background-repeat: repeat; }
+/* Falling snow: two sheets of flakes, the nearer one bigger and faster. Each is bigger than the screen by whole tiles of
+   its pattern and slides by exactly those, so it's drawn once and only moved (a TV's own chip can't redraw it). */
+:root[data-look=christmas] .decor i:nth-child(4), :root[data-look=christmas] .decor i:nth-child(5) { background-repeat: repeat; }
 :root[data-look=christmas] .decor i:nth-child(4) {
   background-image: radial-gradient(circle at 12% 18%, #fff 0 .22vmin, transparent .32vmin), radial-gradient(circle at 46% 62%, #fff 0 .18vmin, transparent .28vmin),
     radial-gradient(circle at 78% 34%, #fff 0 .2vmin, transparent .3vmin), radial-gradient(circle at 30% 86%, #fff 0 .16vmin, transparent .26vmin), radial-gradient(circle at 88% 80%, #fff 0 .2vmin, transparent .3vmin);
-  background-size: 28vmin 28vmin; opacity: .75;
+  inset: -56vmin 0 0 -28vmin; background-size: 28vmin 28vmin; opacity: .75;
 }
 :root[data-look=christmas] .decor i:nth-child(5) {
   background-image: radial-gradient(circle at 22% 40%, #fff 0 .36vmin, transparent .5vmin), radial-gradient(circle at 70% 12%, #fff 0 .3vmin, transparent .44vmin), radial-gradient(circle at 60% 76%, #fff 0 .34vmin, transparent .48vmin);
-  background-size: 46vmin 46vmin; opacity: .85;
+  inset: -92vmin -46vmin 0 0; background-size: 46vmin 46vmin; opacity: .85;
 }
 /* A bauble on its ribbon, hanging at the left edge below the holly. */
 :root[data-look=christmas] .decor i:nth-child(6) { background-image: url(/themes/christmas/art/bauble.svg); top: -40vmin; left: .4vmin; width: 3.4vmin; height: 60vmin; background-position: center bottom; transform-origin: 50% 0; }
@@ -64,8 +65,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root[data-look=christmas] .decor i:nth-child(3) { animation: xm-sleigh 38s linear -6s infinite; }
-  :root[data-look=christmas] .decor i:nth-child(4) { animation: xm-snow 16s linear infinite; }
-  :root[data-look=christmas] .decor i:nth-child(5) { animation: xm-snow-near 11s linear infinite; }
+  :root[data-look=christmas] .decor i:nth-child(4) { animation: xm-snow 32s linear infinite; }
+  :root[data-look=christmas] .decor i:nth-child(5) { animation: xm-snow-near 22s linear infinite; }
   :root[data-look=christmas] .decor i:nth-child(6) { animation: xm-swing 6s ease-in-out infinite; }
   :root[data-look=christmas] .decor i:nth-child(7) { animation: xm-drift 60s ease-in-out infinite alternate; }
   :root[data-look=christmas] .decor i:nth-child(8) { animation: xm-drift-back 45s ease-in-out infinite alternate; }
@@ -76,8 +77,8 @@
   :root[data-look=christmas]:has(body[data-role=display]) h1 { animation: xm-glow 5s ease-in-out infinite; }
 }
 @keyframes xm-sleigh { 0% { transform: translate(0, 0); } 15% { transform: translate(30vw, -3vh); } 30% { transform: translate(60vw, 1vh); } 45% { transform: translate(90vw, -4vh); } 60%, 100% { transform: translate(140vw, -8vh); } }
-@keyframes xm-snow { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: 6vmin 28vmin, 6vmin 28vmin, 6vmin 28vmin, 6vmin 28vmin, 6vmin 28vmin; } }
-@keyframes xm-snow-near { from { background-position: 0 0, 0 0, 0 0; } to { background-position: -8vmin 46vmin, -8vmin 46vmin, -8vmin 46vmin; } }
+@keyframes xm-snow { from { transform: translate(0, 0); } to { transform: translate(28vmin, 56vmin); } }
+@keyframes xm-snow-near { from { transform: translate(0, 0); } to { transform: translate(-46vmin, 92vmin); } }
 @keyframes xm-swing { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.2deg); } }
 @keyframes xm-drift { from { transform: translateX(0); } to { transform: translateX(30vw); } }
 @keyframes xm-drift-back { from { transform: scaleX(-1) translateX(0); } to { transform: scaleX(-1) translateX(25vw); } }
