@@ -182,6 +182,10 @@ player, and the TV until the native one is done), `online/`, `site/`, `shared/`.
 * **Release 0.5.6** releases only the native apps: the Electron desk and the Capacitor app are no longer built for
   releases (their source stays; releases up to 0.5.5 have them). It brings updates from inside the apps (signed
   `latest.json`, `shared/update.js`), so 0.5.6 is the first version that can update itself to the next.
+* **Release 1.2.4**: A team's photo in the TV's spotlight can no longer freeze the desk and the TV; BeerMat TV (Fire TV,
+  Android TV) and the browser TV page run far lighter, drawing the wheel once instead of every frame and keeping the
+  background still; the survey answer's numbers show in full on the TV page; pins on the Android app's map point at the
+  venue; switching themes no longer mixes two themes' pictures on the Qt TV.
 * **Release 1.2.3**: A team's photo always shows in the TV's spotlight, or its initial (the Qt TV left an empty disc on
   the venue's Windows laptop: the desk now cuts the photo to a circle itself); a VAR Check's spotlight shows the team's
   photo; joint leaders without a photo keep their disc on the Qt TV.
