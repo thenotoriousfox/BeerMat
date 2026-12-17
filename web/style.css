@@ -64,6 +64,8 @@ html {
     from { background-position: 0% 0%, 100% 0%, 50% 100%, 0 0; }
     to { background-position: 18% 10%, 80% 12%, 40% 90%, 0 0; }
   }
+  /* BeerMat TV (the Android TV and Fire TV app): still, as each step of the drift redraws the whole screen. */
+  html:has(body.in-app) { animation: none; }
 }
 
 /* ---------- Type ---------- */
@@ -332,8 +334,13 @@ button.buzzer.clip { font-size: 1.8rem; background: radial-gradient(circle at 35
 #projectSnake .snake { max-width: min(60vh, 520px); }
 
 /* ---------- Spin the wheel ---------- */
-#wheel { display: block; width: min(60vh, 90%); margin: 0 auto; filter: drop-shadow(0 0 30px color-mix(in srgb, var(--gold) 35%, transparent)); }
-#wheelSpin { transform-origin: 0 0; }
+/* The disc is a layer of its own, drawn once and then only turned: a TV's own chip (Fire TV, smart TVs) can't redraw it
+   every frame. Its glow stays still behind it, and the background keeps still while the wheel is up. */
+#wheel { position: relative; width: min(60vh, 90%); aspect-ratio: 1; margin: 0 auto; }
+#wheel::before { content: ""; position: absolute; inset: 5.4%; border-radius: 50%; box-shadow: 0 0 60px color-mix(in srgb, var(--gold) 35%, transparent); }
+#wheel svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#wheelSpin { will-change: transform; }
+html:has(#wheelSection:not([hidden])), html:has(#wheelSection:not([hidden])) .decor i { animation-play-state: paused !important; }
 .slice { stroke: #120c30; stroke-width: 1; }
 .slice.s0 { fill: var(--gold); } .slice.s1 { fill: #4f9dff; } .slice.s2 { fill: #3be08c; }
 .slice.s3 { fill: #ff5470; } .slice.s4 { fill: #b17bff; } .slice.s5 { fill: #3ddcff; }
@@ -638,6 +645,7 @@ body[data-role=display] #projectQuestion .eyebrow { font-size: 1rem; }
 body[data-role=display] .timer { font-size: 2.5rem; }
 /* At the reveal the answer is the star: the question, timer, picture and options step back. */
 body[data-role=display] .solution { font-size: clamp(2.6rem, 6vw, 5.5rem); line-height: 1.1; margin: .2em 0; }
+body[data-role=display] ol.solution { padding-left: 1.5em; }
 body[data-role=display] #solution h3 { font-size: 1.4rem; margin: .4em 0 0; }
 body[data-role=display] #projectQuestion.revealed #question { font-size: clamp(1.4rem, 2.8vw, 2.4rem); }
 body[data-role=display] #projectQuestion.revealed .timer { display: none; }

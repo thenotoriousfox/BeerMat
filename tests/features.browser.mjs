@@ -351,6 +351,21 @@ try {
   await desk.click('#savedWheels li button:text-is("Spin")');
   await tv.waitForFunction(() => document.querySelector('#wheelTitle').textContent === 'Jackpot');
   await tv.waitForFunction(() => /Jackpot won|rolls over/.test(document.querySelector('#wheelNote').textContent), null, {timeout: 12000});
+  // BeerMat TV: a TV's own chip can't redraw the wheel every frame, so it's drawn once and only turned (as the second
+  // spin here), and it still stops with the result under the pointer.
+  {
+    const trace = await tv.context().newCDPSession(tv), drawn = [];
+    trace.on('Tracing.dataCollected', d => drawn.push(...d.value.filter(e => e.name === 'RasterTask')));
+    const {id, result, items} = await host('wheel', {items: ['One', 'Two', 'Three', 'Four', 'Five', 'Six']});
+    await tv.waitForFunction(() => document.querySelectorAll('#wheelSpin .slice').length === 6); await tv.bringToFront(); await tv.waitForTimeout(600);
+    await trace.send('Tracing.start', {categories: 'devtools.timeline,cc,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents'}); await tv.waitForTimeout(2000);
+    await Promise.all([new Promise(r => trace.once('Tracing.tracingComplete', r)), trace.send('Tracing.end')]); await trace.detach();
+    assert.ok(drawn.length < 200, `the TV redrew ${drawn.length} tiles in 2 s of the wheel turning`);
+    await tv.waitForFunction(text => document.querySelector('#wheelResult').textContent === `🎉 ${text}`, items[result], {timeout: 12000});
+    const angle = await tv.evaluate(() => {const m = new DOMMatrix(getComputedStyle(document.getElementById('wheelSpin')).transform); return Math.atan2(m.b, m.a) * 180 / Math.PI;});
+    const off = ((angle + (result + 0.5) * 60) % 360 + 540) % 360 - 180;
+    assert.ok(Math.abs(off) < 0.5, `wheel ${id} stopped ${off}° off its result`);
+  }
   log('desk and TV: Fast Track spotlight, a saved rollover jackpot spun with its note');
 
   // Wording that gives the answer away (hideText): the TV asks the room to listen, until the reveal shows it.
