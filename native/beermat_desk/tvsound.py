@@ -15,10 +15,9 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QSettings, QTimer, QUrl, Signal, Slot
 from PySide6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer, QSoundEffect
 
-# The synthesised buzzers (web/app.js `sounds`): name, wave, notes (0 is a rest), each note 0.13 s apart.
-SYNTH = [('Classic buzz', 'square', [330, 495]), ('Doorbell', 'sine', [660, 523]), ('Siren', 'sawtooth', [440, 660, 440]),
-         ('Beep beep', 'square', [880, 0, 880]), ('Low horn', 'sawtooth', [147, 147]), ('Chime', 'triangle', [784, 988, 1175]),
-         ('Laser', 'square', [1200, 600, 300]), ('Boing', 'sine', [220, 440])]
+# A team's buzzer is a file from the sound pack, numbered from 8 (web/app.js FIRST_BUZZER: 0–7 were synthesised
+# sounds, retired).
+FIRST_BUZZER = 8
 FANFARE = [(523, 0), (659, 0.15), (784, 0.3), (1047, 0.45), (784, 0.7), (1047, 0.85)]
 # The wheel (web/client.js): six seconds on this cubic-bezier, which the native TV's spin uses too.
 WHEEL_MS, WHEEL_EASING = 6000, (0.12, 0.6, 0.15, 1)
@@ -299,15 +298,17 @@ class TvSound(QObject):
         return QUrl.fromLocalFile(str(path)).toString()
 
     def buzz(self, name='', sound=None):
-        """A team's buzzer: one of the synthesised eight (by choice, or picked from its name) or a pack's file."""
-        if sound is not None and sound >= len(SYNTH):
-            custom = (self._pack.get('buzzers') or [])[sound - len(SYNTH):][:1]
-            if custom:
-                self.play_file(custom[0].get('media'))
+        """A team's buzzer: the pack's file it chose, or (none chosen) one picked from its name, as web/app.js does."""
+        buzzers = self._pack.get('buzzers') or []
+        if not buzzers:
             return
-        label, shape, notes = SYNTH[sound if sound is not None else sum(ord(c) for c in name) % len(SYNTH)]
-        self.play_file(self._synth_file(f'buzzer-{label}', [(f, i * 0.13) for i, f in enumerate(notes)], shape))
-        self.played.emit('buzzer')
+        if isinstance(sound, int) and sound >= FIRST_BUZZER:
+            chosen = buzzers[sound - FIRST_BUZZER] if sound - FIRST_BUZZER < len(buzzers) else None
+        else:
+            chosen = buzzers[sum(ord(c) for c in name) % len(buzzers)]
+        if chosen and chosen.get('media'):
+            self.play_file(chosen['media'])
+            self.played.emit('buzzer')
 
     def fanfare(self):
         if not self.play('applause'):

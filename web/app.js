@@ -202,11 +202,11 @@ export function live(refresh, key = () => '', slowPoll = 5000, param = () => 'ke
 }
 let audio = null;
 export function enableSound() {try {audio ||= new AudioContext(); return audio.resume().catch(() => {});} catch {return Promise.resolve();}}
-// Synthesised buzzer sounds teams can choose from; no audio files needed.
-export const sounds = [['Classic buzz', 'square', [330, 495]], ['Doorbell', 'sine', [660, 523]], ['Siren', 'sawtooth', [440, 660, 440]], ['Beep beep', 'square', [880, 0, 880]],
-  ['Low horn', 'sawtooth', [147, 147]], ['Chime', 'triangle', [784, 988, 1175]], ['Laser', 'square', [1200, 600, 300]], ['Boing', 'sine', [220, 440]]];
-// The quizmaster's own sound files: effects for moments in the quiz (slots) and extra buzzer sounds after the
-// synthesised ones. Nothing plays until the page has been clicked once (enableSound), as browsers require.
+// Buzzer sounds are files: BeerMat's own (Famous Moments) and the quizmaster's. A team's choice is numbered from
+// FIRST_BUZZER (0–7 were synthesised sounds, retired; server.js SOUNDS).
+export const FIRST_BUZZER = 8;
+// The quizmaster's sound files: effects for moments in the quiz (slots) and the buzzer sounds. Nothing plays until
+// the page has been clicked once (enableSound), as browsers require.
 let pack = {slots: {}, buzzers: []};
 const players = new Map();
 export function useSounds(next) {
@@ -215,7 +215,7 @@ export function useSounds(next) {
   // The final countdown's length must be known before it is due, so load it early.
   if (pack.slots?.countdown && !players.has(pack.slots.countdown)) {const player = new Audio(pack.slots.countdown); player.preload = 'auto'; players.set(pack.slots.countdown, player);}
 }
-export const buzzerNames = () => [...sounds.map(([label]) => label), ...pack.buzzers.map(b => b.name)];
+export const buzzerNames = () => pack.buzzers.map(b => b.name);
 function playFile(src, loop = false) {
   let player = players.get(src);
   if (!player) {player = new Audio(src); player.preload = 'auto'; players.set(src, player);}
@@ -264,16 +264,12 @@ export function playEnding(slot, ms) {
   if (ms / 1000 > zero) return false;
   player.loop = false; player.currentTime = Math.max(0, zero - ms / 1000); player.play().catch(() => {}); return true;
 }
+// A team's buzzer: its chosen file, or (none chosen) one picked from its name, so each team keeps the same one.
 export function buzzSound(name = '', sound = null) {
-  if (sound >= sounds.length) {const custom = pack.buzzers[sound - sounds.length]; if (custom) playFile(custom.media); return;}
-  if (!audio || audio.state !== 'running') return;
-  const [, wave, notes] = sounds[sound ?? [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % sounds.length];
-  notes.forEach((freq, i) => {
-    if (!freq) return;
-    const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime + i * 0.13;
-    osc.type = wave; osc.frequency.value = freq; gain.gain.setValueAtTime(0.12, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-    osc.connect(gain).connect(audio.destination); osc.start(t); osc.stop(t + 0.23);
-  });
+  const buzzers = pack.buzzers || [];
+  if (!buzzers.length || !audio || audio.state !== 'running') return;
+  const chosen = Number.isInteger(sound) && sound >= FIRST_BUZZER ? buzzers[sound - FIRST_BUZZER] : buzzers[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % buzzers.length];
+  if (chosen) playFile(chosen.media);
 }
 // Picture with tap markers and, once known, the target circle. Coordinates are fractions of the picture.
 export function renderPinpoint(container, question, taps = [], onTap = null) {

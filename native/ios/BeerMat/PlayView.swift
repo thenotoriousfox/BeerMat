@@ -126,10 +126,10 @@ private struct TeamSetup: View {
     @State private var pick: PhotosPickerItem?
     var body: some View {
         if let game = model.game, let team = game.team {
-            let names = builtInBuzzers + game.buzzerNames
+            let names = game.buzzerNames
             Text(t("Your buzzer sound")).font(Brand.display(20, .headline)).padding(.top, 8)
-            Menu(team.sound.flatMap { names.indices.contains($0) ? names[$0] : nil } ?? t("Chosen for you: tap to pick one")) {
-                ForEach(names.indices, id: \.self) { i in Button(names[i]) { model.setSound(i) } }
+            Menu(team.sound.flatMap { names.indices.contains($0 - firstBuzzer) ? names[$0 - firstBuzzer] : nil } ?? t("Chosen for you: tap to pick one")) {
+                ForEach(names.indices, id: \.self) { i in Button(names[i]) { model.setSound(firstBuzzer + i) } }
             }.buttonStyle(.bordered)
             if game.settings.teamPhotos {
                 Text(t("Team photo")).font(Brand.display(20, .headline)).padding(.top, 8)

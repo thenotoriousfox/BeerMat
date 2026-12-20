@@ -644,7 +644,7 @@ function renderSounds(s) {
     remove.onclick = () => action(() => request('sounds', {slots: {[slot]: null}}), `${label}: sound removed`);
     row.append(element('strong', label), element('span', !media ? 'none (built-in beep or silent)' : media.startsWith('/sounds/') ? 'BeerMat default' : media.startsWith('/pack/') ? 'from your sound pack' : 'your file', 'muted'), pick, play, remove); return row;
   }));
-  $('buzzerStatus').textContent = s.sounds.buzzers.length ? `${s.sounds.buzzers.length} buzzer sounds added: ${s.sounds.buzzers.slice(0, 8).map(b => b.name).join(', ')}${s.sounds.buzzers.length > 8 ? '…' : ''}` : 'Only the 8 built-in buzzer sounds';
+  $('buzzerStatus').textContent = s.sounds.buzzers.length ? `${s.sounds.buzzers.length} buzzer sounds: ${s.sounds.buzzers.slice(0, 8).map(b => b.name).join(', ')}${s.sounds.buzzers.length > 8 ? '…' : ''}` : 'No buzzer sounds: teams buzz in silence until you add some';
   $('clearBuzzers').disabled = !s.sounds.buzzers.length;
   $('callsStatus').textContent = s.bingoCalls ? `Your own bingo calls are in use (e.g. 4: “${s.bingoCalls[3] || bingoCall(4)}”)` : 'Built-in bingo calls';
   $('defaultCalls').disabled = !s.bingoCalls;
@@ -766,7 +766,7 @@ async function loadThemeLibrary() {
 }
 $('themePanel').ontoggle = () => {if ($('themePanel').open) loadThemeLibrary().catch(e => message(e.message, true));};
 $('themeSearchForm').onsubmit = e => {e.preventDefault(); loadThemeLibrary().catch(e2 => message(e2.message, true));};
-$('clearBuzzers').onclick = () => action(async () => {if (confirm('Remove all added buzzer sounds? Teams using one go back to a built-in sound.')) await request('sounds', {buzzers: []});}, 'Buzzer sounds updated');
+$('clearBuzzers').onclick = () => action(async () => {if (confirm('Remove all buzzer sounds? Teams buzz in silence until you add some.')) await request('sounds', {buzzers: []});}, 'Buzzer sounds updated');
 // JSON ({"1": "…", …, "90": "…"}), or a plain list of 90 lines (optionally "4: …").
 function parseCalls(text) {
   let calls = Array(90).fill('');

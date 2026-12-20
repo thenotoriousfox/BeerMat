@@ -38,7 +38,13 @@ class TvSoundTest(unittest.TestCase):
         self.sound.on = True
         self.heard = []
         self.sound.played.connect(self.heard.append)
-        self.pack = {'slots': files, 'buzzers': []}
+        # Buzzers are files (Famous Moments, the quizmaster's), numbered from 8.
+        buzzers = []
+        for i in range(4):
+            path = Path(self.dir.name) / f'buzzer{i}.wav'
+            synth(path, [(300 + 100 * i, 0)], 'square')
+            buzzers.append({'name': f'Buzzer {i}', 'media': QUrl.fromLocalFile(str(path)).toString()})
+        self.pack = {'slots': files, 'buzzers': buzzers}
 
     def tearDown(self):
         self.sound.stop_all()
@@ -130,11 +136,11 @@ class TvSoundTest(unittest.TestCase):
     def test_spotlights_play_the_teams_own_buzzer(self):
         """As the browser TV: the fastest team at a reveal, first place in the leaderboard reveal (joint leaders in turn)
         and a Fast Track each play the team's buzzer."""
-        first = {'name': 'Bears', 'sound': 2, 'kind': 'fastest', 'ms': 1200}
+        first = {'name': 'Bears', 'sound': 10, 'kind': 'fastest', 'ms': 1200}
         self.step(self.state(question(open=False, revealing=True)))
         self.assertEqual(self.step(self.state(question(open=False, revealed=True, first=first))), ['buzzer'])
         self.assertEqual(self.step(self.state(question(open=False, revealed=True, first=first))), [], 'once only')
-        teams = [{'name': 'Bears', 'rank': 1, 'sound': 1}, {'name': 'Owls', 'rank': 1, 'sound': 3}, {'name': 'Cats', 'rank': 3}]
+        teams = [{'name': 'Bears', 'rank': 1, 'sound': 9}, {'name': 'Owls', 'rank': 1, 'sound': 11}, {'name': 'Cats', 'rank': 3}]
         self.step(self.state(None, view='leaderboard', teams=teams, reveal={'question': 1, 'leader': False}))
         self.heard.clear()
         self.sound.follow(self.state(None, view='leaderboard', teams=teams, reveal={'question': 1, 'leader': True}))
@@ -142,12 +148,27 @@ class TvSoundTest(unittest.TestCase):
         while self.heard.count('buzzer') < 2 and time.time() < deadline:
             app.processEvents(); time.sleep(0.02)
         self.assertEqual(self.heard.count('buzzer'), 2, 'both joint leaders, one after the other')
-        self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, fastTrack={'id': 4, 'name': 'Cats', 'sound': 0, 'at': 0})), ['buzzer'])
-        self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, fastTrack={'id': 4, 'name': 'Cats', 'sound': 0, 'at': 0})), [])
+        self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, fastTrack={'id': 4, 'name': 'Cats', 'sound': 8, 'at': 0})), ['buzzer'])
+        self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, fastTrack={'id': 4, 'name': 'Cats', 'sound': 8, 'at': 0})), [])
         # A team's answer put in the spotlight from a desk or phone deck: its buzzer, not the drum roll.
-        spot = {'id': 7, 'question': 1, 'team': 't', 'name': 'Owls', 'sound': 3, 'answer': 'Cardiff', 'at': 0}
+        spot = {'id': 7, 'question': 1, 'team': 't', 'name': 'Owls', 'sound': 11, 'answer': 'Cardiff', 'at': 0}
         self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, answerSpotlight=spot)), ['buzzer'])
         self.assertEqual(self.step(self.state(None, view='leaderboard', teams=teams, answerSpotlight=spot)), [], 'once only')
+
+    def test_a_buzzer_is_the_teams_file_or_one_picked_from_its_name(self):
+        played = []
+        self.sound.play_file = lambda src, *a, **k: played.append(src)
+        self.sound._pack = self.pack
+        media = [b['media'] for b in self.pack['buzzers']]
+        self.sound.buzz('Owls', 9)
+        self.sound.buzz('Owls', None)
+        self.sound.buzz('Owls', 3)     # a retired synthesised sound: as no choice
+        self.sound.buzz('Owls', 30)    # a file no longer there: nothing
+        picked = media[sum(map(ord, 'Owls')) % 4]
+        self.assertEqual(played, [media[1], picked, picked])
+        self.sound._pack = {'slots': {}, 'buzzers': []}
+        self.sound.buzz('Owls', None)
+        self.assertEqual(len(played), 3, 'no buzzer files: silent')
 
     def test_var_check_drum_roll_then_the_decision(self):
         self.step(self.state(None, view='leaderboard'))

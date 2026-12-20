@@ -9,8 +9,8 @@ import org.json.JSONObject
  */
 const val PROTOCOL = 1
 
-/** The eight synthesised buzzer sounds every quiz has (web/app.js `sounds`), before any the quizmaster adds. */
-val BUILT_IN_BUZZERS = listOf("Classic buzz", "Doorbell", "Siren", "Beep beep", "Low horn", "Chime", "Laser", "Boing")
+/** A team's buzzer number for the quiz's n-th buzzer sound is FIRST_BUZZER + n (web/app.js; 0–7 were synthesised sounds, retired). */
+const val FIRST_BUZZER = 8
 
 /** [askTable]: the quizmaster wants each team's table number when it joins (the room map). */
 data class Hello(val protocol: Int, val title: String, val rehearsal: Boolean, val registrationOpen: Boolean, val askTable: Boolean = false) {

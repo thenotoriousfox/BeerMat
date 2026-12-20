@@ -167,8 +167,8 @@ ScrollView {
             }
             ColumnLayout {
                 Layout.preferredWidth: 420; Layout.fillWidth: true; Layout.fillHeight: true; spacing: 6; Layout.leftMargin: 24
-                Text { text: "Extra buzzer sounds"; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
-                Text { text: "Teams pick one for their buzz, after the eight built-in ones."; color: Theme.faint; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Text { text: "Buzzer sounds"; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                Text { text: "Teams pick one for their buzz; a team that doesn't gets one picked from its name. With none here, buzzes are silent."; color: Theme.faint; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 ListView {
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 2
                     ScrollBar.vertical: ScrollBar {}

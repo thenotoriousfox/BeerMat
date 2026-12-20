@@ -201,7 +201,7 @@ try {
   await host.locator('[data-tab=teams]').click(); await waitFor(host, () => !document.getElementById('teamCards').textContent.includes('Loading'));
   assert.equal(await scoreOf('Fox team'), fox + 2); assert.equal(await scoreOf('Owl team'), owl);
   log('multi-tap ticks and pinpoint taps scored; C shortcut closes');
-  await player.locator('#menuButton').click(); await visible(player, '#teamMenu'); await player.locator('#sound').selectOption('3'); await waitFor(player, () => document.getElementById('message').textContent === 'Buzzer sound saved'); await player.locator('#teamMenu form[method=dialog] button').click();
+  await player.locator('#menuButton').click(); await visible(player, '#teamMenu'); await player.locator('#sound').selectOption('9'); await waitFor(player, () => document.getElementById('message').textContent === 'Buzzer sound saved'); await player.locator('#teamMenu form[method=dialog] button').click();
   await play('Bingo night'); await visible(player, '#ticket');
   const row = (await player.locator('#ticket .ticket-row').first().locator('button').allTextContents()).map(Number);
   assert.equal((await player.locator('#ticket button').count()), 15);
