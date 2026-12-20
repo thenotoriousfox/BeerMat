@@ -1837,8 +1837,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
                 });
               }, port);
               // The TV's join screen names the same network (and, on Windows, its password and the quiz's port).
-              const windows = (await laptop.wifi()).platform === 'windows';
-              const w = windows && await laptop.wifi();
+              const w = await laptop.wifi(), windows = w.platform === 'windows';
               setMeta('settings', {...settings(), joinMode: 'hotspot', joinSsid: body.ssid.trim(), joinPassword: windows ? body.password : '',
                 joinUrl: windows ? joinUrlFor(w.address || hotspotAddresses[1], port) : 'http://' + hotspotAddresses[0]});
             }

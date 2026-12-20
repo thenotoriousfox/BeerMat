@@ -77,6 +77,9 @@ test('laptop jobs on Windows: Mobile Hotspot through PowerShell, always with a p
   assert.deepEqual(JSON.parse(Buffer.from(config, 'base64').toString()), {ssid: '-Action down', password: 'quiz night 2024'});
   assert.match(config, /^[A-Za-z0-9+/=]+$/);
   await finished;
+  // Mobile Hotspot chooses its own adapter: a card from the list (Windows names have spaces) is accepted and not passed on.
+  await new Promise(r => laptop.startWifi({card: 'Wi-Fi 2', ssid: 'Quiz', password: 'quiz night 2024'}, r));
+  assert.equal(calls.pop()[ps.length], 'up');
   // A Windows exit code 126 is not a dismissed password prompt.
   results.push({ok: false, code: 126, out: 'Windows could not stop Mobile Hotspot'});
   await new Promise(r => laptop.stopWifi(r));

@@ -3,6 +3,7 @@ state into a view for the screen and turns the desk's buttons into its existing 
 beyond choosing the label for Next, which mirrors web/host.js."""
 import base64
 import json
+import logging
 import re
 import secrets
 import subprocess
@@ -209,7 +210,16 @@ class Desk(QObject):
             # A Wi-Fi or online job running: look again shortly, as the web desk does.
             if any((job or {}).get('running') for job in (status.get('jobs') or {}).values()):
                 QTimer.singleShot(1500, self.loadNetwork)
-        self.api.host('laptop', {}, laptop, lambda e: (setattr(self, '_laptop', {'unavailable': e}), self.networkChanged.emit()), timeout_ms=30000)
+        def failed(error):
+            # Started with --no-laptop (or on another system) the server has no laptop controls; anything else is a
+            # status check that failed, said as it is and logged once (the view asks again every few seconds).
+            off = error == 'Laptop controls are not available here'
+            if not off and (self._laptop or {}).get('unavailable') != error:
+                logging.getLogger('beermat.desk').warning("Couldn't read this laptop's Wi-Fi: %s", error)
+            self._laptop = {'unavailable': error, 'off': off}
+            self.networkChanged.emit()
+        # Longer than the server gives Windows' status script (30 s, laptop.js), so its own answer arrives first.
+        self.api.host('laptop', {}, laptop, failed, timeout_ms=45000)
         self.api.host('network', {}, lambda n: (setattr(self, '_network', n), self.networkChanged.emit()))
 
     @Slot()

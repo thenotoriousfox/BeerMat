@@ -101,8 +101,9 @@ export function createLaptop({root, run = exec, tunnel: launch = startTunnel, cl
         setup: {piper: piper.every(f => existsSync(f))}};
     },
     // `port` is BeerMat's own port: Linux sends phones that open http://10.42.0.1 there.
+    // Windows: Mobile Hotspot chooses its own adapter, so the card is ignored (its names, such as "Wi-Fi 2", have spaces).
     startWifi({card = 'auto', ssid, password = ''}, done, port = 3000) {
-      requireValue(card === 'auto' || /^[a-zA-Z0-9_-]{1,15}$/.test(card), 'Pick a Wi-Fi card');
+      requireValue(windows || card === 'auto' || /^[a-zA-Z0-9_-]{1,15}$/.test(card), 'Pick a Wi-Fi card');
       requireValue(typeof ssid === 'string' && ssid.trim() && Buffer.byteLength(ssid.trim()) <= 32 && !/[\u0000-\u001f]/.test(ssid), 'Wi-Fi name must be 1–32 bytes');
       if (windows) {
         // Windows' Mobile Hotspot is WPA2 only.
