@@ -172,6 +172,7 @@ class Desk(QObject):
         self.load_library()
         self.loadResults()
         self.loadNetwork()
+        self.onlineVenue.load()
 
     @Property(QObject, constant=True)
     def live(self):
@@ -346,6 +347,10 @@ class Desk(QObject):
         self.refresh()
         self.load_library()
         self.loadResults()
+        # Whether this laptop is signed in to BeerMat Online: asked now the desk can ask. Settings and the Venue page
+        # asked as they were built, before the desk was connected, so after a restart they offered Sign in while the
+        # quiz server was still signed in.
+        self.onlineVenue.load()
         self.updater.start()
 
     def _server_stopped(self, code):

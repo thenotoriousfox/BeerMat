@@ -232,6 +232,17 @@ class PlanButtonsTest(DeskCase):
         self.assertEqual(opened, [('POST', '/v1/venues/red-lion/billing')])
 
 
+class OnlineAccountTest(DeskCase):
+    def test_the_desk_knows_its_beermat_online_sign_in_as_soon_as_it_starts(self):
+        """Whether this laptop is signed in to BeerMat Online is known once the desk connects, not only when the Venue
+        page is shown: after a restart the desk offered Sign in while the quiz server was still signed in."""
+        desk = self.desk
+        desk.start()
+        wait(lambda: desk.connected, what='the server')
+        wait(lambda: 'signedIn' in desk.onlineVenue.account, what='the BeerMat Online account')
+        self.assertFalse(desk.onlineVenue.account['signedIn'])
+
+
 class SpotifyClipTest(DeskCase):
     def test_a_questions_spotify_clip_plays_as_it_opens_and_stops_after_its_time(self):
         """An answer sheet with a Spotify clip (name the song): the desk starts it on the Spotify player as the question
