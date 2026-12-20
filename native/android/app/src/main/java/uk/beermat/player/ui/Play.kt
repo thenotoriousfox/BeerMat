@@ -199,13 +199,14 @@ private fun vmContext(vm: PlayerViewModel) = vm.getApplication<android.app.Appli
 private fun TeamSetup(vm: PlayerViewModel, ui: UiState) {
     val game = ui.game ?: return
     val team = game.team ?: return
-    val names = uk.beermat.player.net.BUILT_IN_BUZZERS + game.buzzerNames
+    val names = game.buzzerNames
+    val first = uk.beermat.player.net.FIRST_BUZZER
     var open by remember { mutableStateOf(false) }
     Text(t("Your buzzer sound"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
     Box {
-        OutlinedButton({ open = true }, modifier = Modifier.fillMaxWidth()) { Text(team.sound?.let { names.getOrNull(it) } ?: t("Chosen for you: tap to pick one")) }
+        OutlinedButton({ open = true }, modifier = Modifier.fillMaxWidth()) { Text(team.sound?.let { names.getOrNull(it - first) } ?: t("Chosen for you: tap to pick one")) }
         androidx.compose.material3.DropdownMenu(open, { open = false }) {
-            names.forEachIndexed { i, name -> androidx.compose.material3.DropdownMenuItem({ Text(name) }, { open = false; vm.setSound(i) }) }
+            names.forEachIndexed { i, name -> androidx.compose.material3.DropdownMenuItem({ Text(name) }, { open = false; vm.setSound(first + i) }) }
         }
     }
     if (game.settings.teamPhotos) {

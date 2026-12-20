@@ -163,7 +163,11 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   const setMeta = (key, value) => run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, JSON.stringify(value));
   const defaultSettings = {title: 'BeerMat', registrationOpen: true, leaderboardVisible: true, displayMode: 'auto', ended: false, joinSsid: 'BeerMat', joinUrl: 'http://10.42.0.1', joinMode: 'hotspot', joinPassword: '', varCheck: 'round', shareResults: false, onlineService: onlineDefault, scrambleKeypads: false, bingoPhrases: true, bingoVoice: true, bingoBoard: false, teamPhotos: true, language: 'en', onlineAfterJoin: true, deskOnline: false, waitingRoom: true, maxTeams: 0, showScores: true, soundTheme: '', soundThemeByType: {}, look: 'stage', lookByType: {},
     sendQuestion: false, fixedSix: false, groupBoard: false, askTable: false, simpleMode: false, slidesAuto: false, countQuizzes: true};
+  // Buzzer sounds are numbered from 8: 0–7 were the synthesised sounds phones used to offer, retired so that a
+  // team's number still means the same file (the quiz's n-th buzzer is 8 + n). A team saved with one of them, or an
+  // older app that offers them, gets null: a buzzer picked for it from its name.
   const SOUNDS = 8;
+  db.exec(`UPDATE teams SET sound=NULL WHERE sound<${SOUNDS}; UPDATE regulars SET sound=NULL WHERE sound<${SOUNDS}`);
   // Sound effects for the TV and extra buzzer sounds, both from the quizmaster's own files; custom bingo calls (1–90).
   // This laptop's sound pack (soundpack/) supplies the defaults until the desk changes them; a desk choice of
   // the built-in bingo calls is stored as null.
@@ -806,7 +810,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     requireValue(one('SELECT COUNT(*) n FROM teams').n < 250, 'Team limit reached. Ask the quizmaster.', 409);
     const {maxTeams} = settings();
     requireValue(!maxTeams || one("SELECT COUNT(*) n FROM teams WHERE enabled=1 AND kind<>'device'").n < maxTeams, 'The quiz is full. Ask the quizmaster.', 409);
-    const sound = regular.sound !== null && regular.sound < SOUNDS + soundPack().buzzers.length ? regular.sound : null;
+    const sound = regular.sound !== null && regular.sound >= SOUNDS && regular.sound < SOUNDS + soundPack().buzzers.length ? regular.sound : null;
     const photo = regular.photo && existsSync(path.join(mediaDir, path.basename(regular.photo))) ? regular.photo : null;
     // The PIN came from the quizmaster, so a returning team skips the waiting room.
     const id = token(), secret = token();
@@ -2654,7 +2658,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
       }
       if (p === '/api/team/sound') {
         requireValue(Number.isInteger(body.sound) && body.sound >= 0 && body.sound < SOUNDS + soundPack().buzzers.length, 'Unknown buzzer sound');
-        run('UPDATE teams SET sound=? WHERE id=?', body.sound, team.id); return send(200, {ok: true});
+        run('UPDATE teams SET sound=? WHERE id=?', body.sound >= SOUNDS ? body.sound : null, team.id); return send(200, {ok: true});
       }
       if (p === '/api/bingo') {
         const q = latest(); requireValue(q && body.question === q.id && pending(q) && q.paused_ms === null && isBingo(dataOf(q).type) && !settings().ended, 'No live bingo game', 409);

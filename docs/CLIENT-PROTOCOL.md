@@ -78,6 +78,11 @@ counts as the team being *connected*.
 }
 ```
 
+A team's `sound` is its buzzer: `8 + n` for the n-th of `sounds.buzzers` (files: BeerMat's Famous Moments and the
+quizmaster's), or null when the team hasn't chosen, and the TV picks one of `sounds.buzzers` from its name (the sum of
+its characters' codes, modulo their number). `POST /api/team/sound {sound}` chooses one. Numbers 0–7 were synthesised
+sounds, now retired: the server takes them from older apps as null, and never sends them.
+
 The **question** (`publicQuestion`) never carries the answer before the reveal:
 `id, type, round, text, options?, items?, order?, grid?, tiles?, media?, points, seconds, deadline, remaining, open,
 live, paused, revealed, revealing, buzz?, bingo?, clipGame?`, and after the reveal the solution fields. Newer, optional:

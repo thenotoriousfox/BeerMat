@@ -4,8 +4,8 @@ import Foundation
 /// fields are ignored, as the protocol requires. The server decides everything: these are views of its state.
 public let supportedProtocol = 1
 
-/// The eight synthesised buzzer sounds every quiz has (web/app.js `sounds`), before any the quizmaster adds.
-public let builtInBuzzers = ["Classic buzz", "Doorbell", "Siren", "Beep beep", "Low horn", "Chime", "Laser", "Boing"]
+/// A team's buzzer number for the quiz's n-th buzzer sound is firstBuzzer + n (web/app.js; 0–7 were synthesised sounds, retired).
+public let firstBuzzer = 8
 
 public struct Hello: Equatable {
     public let proto: Int, title: String, rehearsal: Bool, registrationOpen: Bool

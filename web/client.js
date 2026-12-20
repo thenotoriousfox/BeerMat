@@ -1,7 +1,7 @@
 import './compat.js';
 import {qrMatrix} from './qr.js';
 import {t, setLanguage, language, languages, translatePage} from './i18n.js';
-import {$, element, api, message, readStorage, writeStorage, renderMedia, revealPicture, renderBoard, renderSolution, timeText, letters, live, enableSound, buzzSound, useSounds, playSound, playClip, playEnding, stopSound, soundLength, isAudio, wheelTicks, stopWheelTicks, buzzerNames, renderPinpoint, selectOptions, bingoCall, seededOrder, fanfare, avatar, adjacent, renderSnake, tileWord, optionLabel, renderClues, followVideo, riskNote} from './app.js';
+import {$, element, api, message, readStorage, writeStorage, renderMedia, revealPicture, renderBoard, renderSolution, timeText, letters, live, enableSound, buzzSound, useSounds, playSound, playClip, playEnding, stopSound, soundLength, isAudio, wheelTicks, stopWheelTicks, buzzerNames, FIRST_BUZZER, renderPinpoint, selectOptions, bingoCall, seededOrder, fanfare, avatar, adjacent, renderSnake, tileWord, optionLabel, renderClues, followVideo, riskNote} from './app.js';
 const role = document.body.dataset.role;
 let secret = readStorage('beermat-team'), current = null, renderedQuestion = 'unset', offset = 0, online = false, submitting = false, draftTimer, draftGeneration = 0;
 // The native apps hand their team to this page, for a round format they don't draw themselves, as #team=<code>: the
@@ -396,7 +396,7 @@ function playerState(s) {
   $('photoStatus').textContent = !s.team.photo ? t('Add a team photo to appear on the big screen. The quizmaster approves it first.') : s.team.photoStatus === 'approved' ? t('✓ Approved — showing on the big screen') : t('Waiting for the quizmaster to approve it');
   // Until the team picks one, the TV chooses a buzzer from the team's name.
   $('sound').dataset.team = s.team.name;
-  selectOptions($('sound'), [...(s.team.sound === null || s.team.sound === undefined ? [['', t('Chosen for you: tap to pick one')]] : []), ...buzzerNames().map((label, i) => [String(i), label])], document.activeElement === $('sound') ? undefined : String(s.team.sound ?? ''));
+  selectOptions($('sound'), [...(s.team.sound === null || s.team.sound === undefined ? [['', t('Chosen for you: tap to pick one')]] : []), ...buzzerNames().map((label, i) => [String(FIRST_BUZZER + i), label])], document.activeElement === $('sound') ? undefined : String(s.team.sound ?? ''));
   if (s.answer && !['buzzer', 'bingo', 'musicbingo', 'clips'].includes(q?.type)) {writeInputs(parseSaved(s.answer.value)); $('draftStatus').textContent = s.answer.points === undefined ? (q.secret && !q.live ? t('Secret round: you find out how you did when the quiz ends.') : t('Your final answer is safely stored on the quiz laptop.')) : ''; localDraft = null; writeStorage(draftKey(q.id), '');}
   renderResult(s);
   // Between questions the phone shows the leaderboard; during one, only the question.
@@ -800,7 +800,7 @@ function renderCountdown() {
   $('countdownLabel').textContent = timer.label;
   $('countdownTime').textContent = left > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : t('Time’s up!');
   box.classList.toggle('paused', timer.endsAt === null); box.classList.toggle('low', left > 0 && left <= 10000); box.classList.toggle('done', left <= 0);
-  if (left <= 0 && countdownDone !== timer.id) {countdownDone = timer.id; if (timer.endsAt !== null && Date.now() + offset - timer.endsAt < 3000 && !playSound('timeUp')) buzzSound('', 3);}
+  if (left <= 0 && countdownDone !== timer.id) {countdownDone = timer.id; if (timer.endsAt !== null && Date.now() + offset - timer.endsAt < 3000) playSound('timeUp');}
   else if (left > 0 && countdownDone === timer.id) countdownDone = null;
 }
 // The team in first place hears its own buzzer sound when the leaderboard comes up and when it wins; teams tied for

@@ -7,6 +7,8 @@ import http from 'node:http';
 import {createQuiz} from '../server/server.js';
 
 const hostKey = 'a-secure-rounds-test-key';
+// BeerMat's own buzzer files (sounds/buzzers/Famous Moments): a team's buzzer numbers start at 8, one per file.
+const shipped = path.join(import.meta.dirname, '..', 'sounds');
 async function fixture(fn, options = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'quiz-rounds-')); let time = 5000000; let quiz, host;
   const start = async () => {quiz = createQuiz({plan: 'pro', hostKey, database: path.join(dir, 'quiz.sqlite'), mediaDir: dir, packDir: path.join(dir, 'no-pack'), soundsDir: path.join(dir, 'no-pack'), now: () => time, ...options}); await new Promise(r => quiz.server.listen(0, '127.0.0.1', r)); host = (await call('login', {key: hostKey})).key;};
@@ -214,8 +216,9 @@ test('spin the wheel picks a server-side result and teams can choose a buzzer so
   const wheel = await call('host/wheel'); assert.deepEqual([...wheel.items].sort(), ['Alpha', 'Bravo']); assert.ok(wheel.result >= 0 && wheel.result < 2);
   assert.equal((await call('host/settings', {displayMode: 'wheel'})).displayMode, 'wheel');
   assert.equal((await (await fetch(url() + '/api/leaderboard')).json()).wheel.id, wheel.id);
-  assert.equal((await call('team/sound', {sound: 9}, a.secret)).status, 400);
-  await call('team/sound', {sound: 3}, a.secret); assert.equal((await call('state', {}, a.secret)).team.sound, 3);
+  // No buzzer files here: nothing to choose (0–7, the retired synthesised sounds, are taken as no choice).
+  assert.equal((await call('team/sound', {sound: 8}, a.secret)).status, 400);
+  assert.equal((await call('team/sound', {sound: 3}, a.secret)).status, 200); assert.equal((await call('state', {}, a.secret)).team.sound, null);
 }));
 
 test('join details for the projector are validated and public', () => fixture(async ({call, url}) => {
@@ -257,7 +260,7 @@ test('team photos stay private until approved and are deleted when rejected', ()
 test('returning teams: a PIN from the quizmaster brings a team back with its photo and buzzer sound', () => fixture(async ({call, url, teams}) => {
   const [a, b] = await teams('Alpha', 'Bravo');
   const photo = (await fetch(url() + '/api/team/photo', {method: 'POST', headers: {Authorization: 'Bearer ' + a.secret}, body: Buffer.from([255, 216, 255, 224, 1, 2])}).then(r => r.json())).photo;
-  await call('host/team', {id: a.id, action: 'approvePhoto'}); await call('team/sound', {sound: 5}, a.secret);
+  await call('host/team', {id: a.id, action: 'approvePhoto'}); await call('team/sound', {sound: 12}, a.secret);
   const {id} = await call('host/open', {text: 'Capital of Wales?', type: 'text', seconds: 30, points: 1, answer: 'Cardiff'});
   await call('answer', {question: id, value: 'Cardiff'}, a.secret); await call('host/close');
   // Only teams that answered are remembered, when the quiz finishes.
@@ -270,7 +273,7 @@ test('returning teams: a PIN from the quizmaster brings a team back with its pho
   assert.equal((await fetch(url() + photo)).status, 200);
   const back = await call('transfer', {code: alpha.pin});
   const me = (await call('state', {}, back.secret)).team;
-  assert.deepEqual([me.name, me.sound, me.photo, me.photoStatus, me.waiting], ['Alpha', 5, photo, 'approved', false]);
+  assert.deepEqual([me.name, me.sound, me.photo, me.photoStatus, me.waiting], ['Alpha', 12, photo, 'approved', false]);
   // The PIN again (a second phone) gets the same team, not a second one.
   assert.equal((await call('transfer', {code: alpha.pin})).secret, back.secret);
   assert.equal((await call('host/state')).teams.length, 1);
@@ -283,7 +286,7 @@ test('returning teams: a PIN from the quizmaster brings a team back with its pho
   await call('host/regulars/forget', {id: alpha.id});
   assert.equal((await call('transfer', {code: alpha.pin})).status, 403); assert.equal((await fetch(url() + photo)).status, 404);
   assert.equal(b.waiting, false);
-}));
+}, {soundsDir: shipped}));
 
 test('a new team waits to be let in unless the quizmaster switches the waiting room off', async () => {
   const quiz = createQuiz({plan: 'pro', database: ':memory:', hostKey, packDir: '/nonexistent', soundsDir: '/nonexistent'}); await new Promise(r => quiz.server.listen(0, '127.0.0.1', r));

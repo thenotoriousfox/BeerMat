@@ -7,9 +7,11 @@ import {createQuiz} from '../server/server.js';
 
 const hostKey = 'a-secure-quiz-test-key';
 const question = (fields = {}) => ({text: 'What is the capital of Wales?', type: 'text', seconds: 30, points: 2, answer: 'Cardiff', ...fields});
-async function fixture(fn) {
+// BeerMat's own buzzer files (sounds/buzzers/Famous Moments): a team's buzzer numbers start at 8, one per file.
+const shipped = path.join(import.meta.dirname, '..', 'sounds');
+async function fixture(fn, options = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'quiz-hosting-')); let time = 1000000;
-  const quiz = createQuiz({plan: 'pro', hostKey, database: path.join(dir, 'quiz.sqlite'), mediaDir: dir, packDir: path.join(dir, 'no-pack'), soundsDir: path.join(dir, 'no-pack'), now: () => time});
+  const quiz = createQuiz({plan: 'pro', hostKey, database: path.join(dir, 'quiz.sqlite'), mediaDir: dir, packDir: path.join(dir, 'no-pack'), soundsDir: path.join(dir, 'no-pack'), now: () => time, ...options});
   await new Promise(r => quiz.server.listen(0, '127.0.0.1', r));
   const call = async (route, body = {}, key = route.startsWith('host/') ? host : '') => {
     const response = await fetch(`http://127.0.0.1:${quiz.server.address().port}/api/${route}`, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + key}, body: JSON.stringify(body)});
@@ -81,10 +83,10 @@ test('waiting room holds new teams until let in; max teams caps joining', () => 
   let s = await call('state', {}, late.secret);
   assert.equal(s.team.waiting, true); assert.equal(s.question, null);
   // While it waits a team can pick its buzzer sound and send a photo (the phones and apps offer both there).
-  assert.equal((await call('team/sound', {sound: 2}, late.secret)).status, 200);
+  assert.equal((await call('team/sound', {sound: 9}, late.secret)).status, 200);
   const photo = await fetch(`${base}/api/team/photo`, {method: 'POST', headers: {Authorization: 'Bearer ' + late.secret}, body: Buffer.from([255, 216, 255, 224, 1, 2])}).then(r => r.json());
   assert.equal(photo.status, 'pending');
-  assert.deepEqual([(await call('state', {}, late.secret)).team.sound, (await call('state', {}, late.secret)).team.photoStatus], [2, 'pending']);
+  assert.deepEqual([(await call('state', {}, late.secret)).team.sound, (await call('state', {}, late.secret)).team.photoStatus], [9, 'pending']);
   assert.deepEqual((await board()).teams.map(t => t.name), ['Early']);
   const {id} = await call('host/open', question());
   assert.equal((await call('answer', {question: id, value: 'Cardiff'}, late.secret)).status, 403);
@@ -100,13 +102,18 @@ test('waiting room holds new teams until let in; max teams caps joining', () => 
   await call('host/team', {id: lateId, action: 'disable'});
   assert.equal((await call('join', {name: 'Replacement'})).waiting, true);
   assert.equal((await call('host/settings', {maxTeams: 251})).status, 400);
-}));
+}, {soundsDir: shipped}));
 
 test('the TV knows each team’s buzzer sound, so first place and the winner hear their own', () => fixture(async ({call, board}) => {
   const fox = await call('join', {name: 'Fox'}); await call('join', {name: 'Owl'});
-  await call('team/sound', {sound: 6}, fox.secret);
-  assert.deepEqual((await board()).teams.map(t => [t.name, t.sound]), [['Fox', 6], ['Owl', null]]);
-}));
+  await call('team/sound', {sound: 14}, fox.secret);
+  assert.deepEqual((await board()).teams.map(t => [t.name, t.sound]), [['Fox', 14], ['Owl', null]]);
+  // 0–7 were synthesised sounds, retired: an older app that offers one gets a sound picked from the team's name.
+  const owl = (await call('state', {}, (await call('join', {name: 'Bat'})).secret)).team;
+  assert.equal(owl.sound, null);
+  assert.equal((await call('team/sound', {sound: 3}, fox.secret)).status, 200);
+  assert.deepEqual((await board()).teams.map(t => [t.name, t.sound]), [['Bat', null], ['Fox', null], ['Owl', null]]);
+}, {soundsDir: shipped}));
 
 test('after a round, Next shows the leaderboard, reveals it from the bottom, then the leader, then second place, then starts the next round', () => fixture(async ({call, board}) => {
   const teams = {}; for (const name of ['Ant', 'Bee', 'Cat']) teams[name] = await call('join', {name});
@@ -388,7 +395,7 @@ test('sound effects, extra buzzer sounds and custom bingo calls', () => fixture(
   assert.deepEqual((await board()).sounds, {slots: {bingo: airhorn}, buzzers: [{name: 'Quack', media: quack}, {name: 'Honk', media: honk}]});
   assert.equal((await call('host/sounds', {slots: {nope: airhorn}})).status, 400);
   assert.equal((await call('host/sounds', {slots: {bingo: '/media/missing.mp3'}})).status, 400);
-  // Teams can pick an added buzzer sound (after the 8 built-in ones); removing the sounds resets them.
+  // Teams can pick an added buzzer sound (numbered from 8); removing the sounds resets them.
   const team = await call('join', {name: 'Fox'});
   assert.equal((await call('team/sound', {sound: 9}, team.secret)).ok, true);
   assert.equal((await call('team/sound', {sound: 10}, team.secret)).status, 400);
