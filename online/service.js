@@ -32,6 +32,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const token = () => randomBytes(32).toString('base64url');
 const id = () => randomBytes(9).toString('base64url');
 const sha = value => createHash('sha256').update(value).digest('hex');
+// A sign-in lasts 30 days from when it was last used (renewed at most once a day), so a desk or app in use stays signed in.
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 class ApiError extends Error {constructor(status, message) {super(message); this.status = status;}}
 const check = (ok, message, status = 400) => {if (!ok) throw new ApiError(status, message);};
@@ -517,6 +518,7 @@ export function createService({database = 'online.sqlite', now = Date.now, allow
       const ip = (trustProxy && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress || '';
       const auth = req.headers.authorization?.replace(/^Bearer /, '') || '';
       const account = auth ? one('SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account WHERE s.hash=? AND s.expires>?', sha(auth), now()) : null;
+      if (account) run('UPDATE sessions SET expires=? WHERE hash=? AND expires<?', now() + SESSION_MS, sha(auth), now() + SESSION_MS - 86400000);
       const me = () => {check(account, 'Sign in first', 401); return account;};
       // Stripe's webhook: the body is checked byte for byte against its signature, so it's read raw. An event that
       // fails here (Stripe unreachable, say) isn't recorded, so Stripe sends it again.

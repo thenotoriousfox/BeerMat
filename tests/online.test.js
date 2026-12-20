@@ -64,6 +64,14 @@ test('accounts: sign up, sign in, wrong passwords limited, profile and privacy, 
   assert.equal((await call('GET', '/v1/me', null, login.token)).status, 401, 'every session goes with the account');
 }));
 
+test('a sign-in lasts 30 days from its last use, so a desk in use stays signed in', () => fixture(async ({call, tick}) => {
+  await call('POST', '/v1/accounts', {email: 'kim@example.com', password: 'correct horse battery', displayName: 'Kim'});
+  const {token} = await call('POST', '/v1/sessions', {email: 'kim@example.com', password: 'correct horse battery'});
+  for (let i = 0; i < 3; i++) {tick(25 * 86400000); assert.equal((await call('GET', '/v1/me', undefined, token)).status, 200, `still signed in after ${(i + 1) * 25} days of use`);}
+  tick(31 * 86400000);
+  assert.equal((await call('GET', '/v1/me', undefined, token)).status, 401, 'unused for over 30 days: signed out');
+}));
+
 test('results: only laptop-signed claims, once each however often sent; stats and achievements count registered venues only', () => fixture(async ({call, signUp, addVenue, service}) => {
   const player = await signUp('pat@example.com'), operator = await signUp('landlord@example.com');
   const lion = newVenueKey(), stranger = newVenueKey();
