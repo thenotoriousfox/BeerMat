@@ -1151,9 +1151,11 @@ function renderLaptop() {
   const where = c => c.connected ? `on ${c.network}, shares it` : c.hosting ? 'hosting the quiz Wi-Fi' : 'free';
   $('wifiControls').hidden = !w.available || !laptop.local;
   $('wifiState').textContent = !w.available ? '' : working ? '⏳ Working…' : on?.ssid ? `● “${on.ssid}” is on` : '○ Quiz Wi-Fi off';
-  $('wifiInfo').textContent = !laptop.local ? (on?.ssid ? `The quiz Wi-Fi “${on.ssid}” is on. It can only be changed at the laptop.` : 'The quiz Wi-Fi can only be started at the laptop (it isn’t needed for online quizzes).') : !w.available ? 'This laptop has no Wi-Fi control (NetworkManager), so use ./scripts/quiz-night.sh or your own hotspot.'
+  $('wifiInfo').textContent = !laptop.local ? (on?.ssid ? `The quiz Wi-Fi “${on.ssid}” is on. It can only be changed at the laptop.` : 'The quiz Wi-Fi can only be started at the laptop (it isn’t needed for online quizzes).')
+    : !w.available && w.reason ? `This laptop can’t host a quiz Wi-Fi: ${w.reason}` : !w.available ? 'This laptop has no Wi-Fi control (NetworkManager), so use ./scripts/quiz-night.sh or your own hotspot.'
     : on?.ssid ? `Phones join “${on.ssid}” and open http://${w.address || '10.42.0.1'}${w.platform === 'windows' ? ':' + (location.port || '3000') : ''}. Hosted on ${on.interface === 'bm0' ? 'the Wi-Fi card beside your home Wi-Fi' : on.interface}.`
     : !w.wifiOn ? 'Wi-Fi is switched off on this laptop.'
+    : !w.pick && w.reason ? w.reason
     : w.cards.length ? 'Wi-Fi cards: ' + w.cards.map(c => `${c.name} (${c.ap ? where(c) : 'can’t host'})`).join(' · ') : 'No Wi-Fi card found.';
   // Windows: each part of the quiz Wi-Fi said separately, and never "kept off the internet" until phones confirm it.
   const iso = on?.isolation;
@@ -1167,8 +1169,10 @@ function renderLaptop() {
     row(iso.configured ? 'ok' : 'warning', iso.configured ? `Internet isolation on: ${iso.filters} filters on the hotspot adapter` : 'Internet isolation is NOT on'),
     row(iso.verified ? 'ok' : iso.configured && !iso.reached ? 'todo' : 'warning', iso.text));
   const chosen = $('wifiCard').value || 'auto';
-  $('wifiCard').replaceChildren(element('option', `Automatic — ${w.pick ? w.pick.interface + (w.pick.keepWifi ? ', beside your home Wi-Fi' : '') : 'no card can host'}`),
-    ...(w.cards || []).map(c => {const o = element('option', `${c.name} — ${c.ap ? where(c) : 'can’t host'}`); o.value = c.name; o.disabled = !c.ap; return o;}));
+  // Windows' Mobile Hotspot chooses its own card: there is nothing to pick.
+  const windows = w.platform === 'windows';
+  $('wifiCard').replaceChildren(element('option', windows ? (w.pick ? 'Automatic — Windows picks the card' : 'Automatic — Windows won’t start it now') : `Automatic — ${w.pick ? w.pick.interface + (w.pick.keepWifi ? ', beside your home Wi-Fi' : '') : 'no card can host'}`),
+    ...(windows ? [] : w.cards || []).map(c => {const o = element('option', `${c.name} — ${c.ap ? where(c) : 'can’t host'}`); o.value = c.name; o.disabled = !c.ap; return o;}));
   $('wifiCard').options[0].value = 'auto'; $('wifiCard').value = [...$('wifiCard').options].some(o => o.value === chosen && !o.disabled) ? chosen : 'auto';
   if (!$('wifiSsid').value && document.activeElement !== $('wifiSsid')) $('wifiSsid').value = on?.ssid || state?.settings.joinSsid || 'BeerMat';
   $('wifiOn').hidden = !w.available || w.wifiOn;
@@ -1177,7 +1181,7 @@ function renderLaptop() {
   // Windows' Mobile Hotspot always has a password; the TV shows it with the Wi-Fi code.
   $('wifiPasswordLabel').hidden = !w.needsPassword;
   if (w.needsPassword && !$('wifiPassword').value && document.activeElement !== $('wifiPassword')) $('wifiPassword').value = on?.password || state?.settings.joinPassword || '';
-  jobText('wifiJob', job, 'Answer the password prompt on this laptop…');
+  jobText('wifiJob', job, windows ? 'Approve the administrator prompt on this laptop…' : 'Answer the password prompt on this laptop…');
   jobText('setupJob', laptop.jobs.bingoVoice, 'Recording the bingo caller (a minute or two)…');
   $('recordVoice').disabled = !laptop.setup.piper || !!laptop.jobs.bingoVoice?.running;
   $('recordVoice').title = laptop.setup.piper ? '' : 'Piper is not installed (docs/QUIZMASTER.md, “A spoken bingo caller”)';

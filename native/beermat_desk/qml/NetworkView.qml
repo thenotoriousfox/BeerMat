@@ -14,6 +14,9 @@ RowLayout {
     // Running, with its name known (Windows can report a hotspot that's on before it has one).
     readonly property var running: wifi.running && wifi.running.ssid ? wifi.running : null
     readonly property bool working: !!(laptop.jobs && laptop.jobs.wifi && laptop.jobs.wifi.running)
+    // Why the quiz Wi-Fi didn't start or stop (the script's own words), or why Windows won't start Mobile Hotspot now.
+    readonly property string wifiProblem: !working && laptop.jobs && laptop.jobs.wifi && laptop.jobs.wifi.ok === false ? laptop.jobs.wifi.message || ""
+        : !running && wifi.available && !wifi.pick && wifi.reason ? wifi.reason : ""
     // Windows: each part of the quiz Wi-Fi on its own line, as the web desk; "kept off the internet" is only claimed once
     // phones on it have tried and failed (server.js, isolationView).
     readonly property var isolation: running && running.isolation ? running.isolation : null
@@ -35,7 +38,7 @@ RowLayout {
         // ---- the quiz Wi-Fi ----
         Panel {
             // Shorter when this laptop can't host a quiz Wi-Fi: only the explanation shows.
-            Layout.fillWidth: true; implicitHeight: (wifi.available ? 230 : 120) + isolationRows.length * 24
+            Layout.fillWidth: true; implicitHeight: (wifi.available ? 230 : 120) + isolationRows.length * 24 + (wifiProblem ? 40 : 0)
             title: "Quiz Wi-Fi"
             headerExtra: Pill {
                 text: !wifi.available ? "UNAVAILABLE" : working ? "WORKING…" : running ? `ON · ${running.ssid}` : "OFF"
@@ -45,13 +48,19 @@ RowLayout {
                 anchors.fill: parent; spacing: 8
                 Text {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 14
-                    text: laptop.unavailable ? "This desk doesn't control the laptop's Wi-Fi (started with --no-laptop, or not Windows or Linux). Use the venue's network below."
+                    text: laptop.off ? "This desk doesn't control the laptop's Wi-Fi (started with --no-laptop, or not Windows or Linux). Use the venue's network below."
+                        : laptop.unavailable ? `BeerMat couldn't read this laptop's Wi-Fi (${laptop.unavailable}). It tries again when you come back here; until then, use the venue's network below.`
                         : !laptop.wifi ? "Checking this laptop's Wi-Fi…"
-                        : !wifi.available ? "This laptop can't host a quiz Wi-Fi. Use the venue's network below."
+                        : !wifi.available ? "This laptop can't host a quiz Wi-Fi" + (wifi.reason ? ` (${wifi.reason})` : "") + ". Use the venue's network below."
                         : running ? `Phones join “${running.ssid}” and open ${(wifi.address || "10.42.0.1") + (wifi.platform === "windows" ? ":" + (net.port || 3000) : "")}. Hosted on ${running.interface === "bm0" ? "the Wi-Fi card beside your home Wi-Fi" : running.interface}.`
                         : !wifi.wifiOn ? "Wi-Fi is switched off on this laptop."
                         : (wifi.cards || []).length ? "Wi-Fi cards: " + wifi.cards.map(c => `${c.name} (${c.ap ? (c.connected ? "on " + c.network + ", shares it" : c.hosting ? "hosting" : "free") : "can't host"})`).join(" · ")
                         : "No Wi-Fi card found."
+                }
+                Text {
+                    objectName: "wifiProblem"; visible: venue.wifiProblem !== ""
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.bad; font.pixelSize: 13
+                    text: "⚠  " + venue.wifiProblem
                 }
                 Repeater {
                     model: venue.isolationRows
@@ -66,9 +75,11 @@ RowLayout {
                     visible: !!wifi.available && !running
                     spacing: 8
                     ComboBox {
-                        id: card; Layout.preferredWidth: 260
+                        id: card; objectName: "wifiCard"; Layout.preferredWidth: 260
                         textRole: "text"; valueRole: "value"
-                        model: [{text: `Automatic — ${wifi.pick ? wifi.pick.interface + (wifi.pick.keepWifi ? ", beside your home Wi-Fi" : "") : "no card can host"}`, value: "auto"}]
+                        // Windows' Mobile Hotspot chooses its own card: there is nothing to pick.
+                        model: wifi.platform === "windows" ? [{text: wifi.pick ? "Automatic — Windows picks the card" : "Automatic — Windows won't start it now", value: "auto"}]
+                               : [{text: `Automatic — ${wifi.pick ? wifi.pick.interface + (wifi.pick.keepWifi ? ", beside your home Wi-Fi" : "") : "no card can host"}`, value: "auto"}]
                                .concat((wifi.cards || []).filter(c => c.ap).map(c => ({text: c.name, value: c.name})))
                     }
                     // The saved name and password fill these until the quizmaster types: a binding on text would put them back each

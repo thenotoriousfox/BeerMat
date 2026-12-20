@@ -147,6 +147,33 @@ class NetworkViewTest(unittest.TestCase):
         self.view.findChild(QObject, 'startWifi').clicked.emit()
         self.assertEqual(self.desk.started, ('Owls Quiz', 'pints please'))
 
+    def test_windows_has_no_card_to_pick_and_says_why_the_quiz_wifi_failed(self):
+        # Mobile Hotspot chooses its own card, so the list is Automatic alone; a start that failed says why.
+        off = windows(None)
+        off['laptop']['wifi'] = {**off['laptop']['wifi'], 'running': None, 'cards': [{'name': 'Wi-Fi', 'ap': True, 'connected': True}, {'name': 'Wi-Fi 2', 'ap': True}],
+                                 'pick': {'interface': 'Mobile Hotspot', 'keepWifi': True}}
+        off['laptop']['jobs'] = {'wifi': {'running': False, 'ok': False, 'message': 'Players could not be kept off the internet, so the quiz Wi-Fi was stopped.'}}
+        CASES['windows-failed'] = off
+        text = self.show('windows-failed')
+        self.assertIn('Automatic — Windows picks the card', text)
+        self.assertEqual(self.view.findChild(QObject, 'wifiCard').property('count'), 1)
+        self.assertIn('⚠  Players could not be kept off the internet', text)
+        # Windows won't start Mobile Hotspot (no network to share): its reason, not a disabled button alone.
+        none = windows(None)
+        none['laptop']['wifi'] = {**none['laptop']['wifi'], 'running': None, 'cards': [], 'pick': None,
+                                  'reason': 'Windows only starts Mobile Hotspot while the laptop is connected to a network.'}
+        CASES['windows-no-pick'] = none
+        self.assertIn('⚠  Windows only starts Mobile Hotspot while the laptop is connected to a network.', self.show('windows-no-pick'))
+
+    def test_a_status_check_that_failed_says_so(self):
+        # Only a desk without laptop controls blames --no-laptop; a status check that timed out says what happened.
+        CASES['status-failed'] = {**CASES['linux'], 'laptop': {'unavailable': 'Operation canceled', 'off': False}}
+        text = self.show('status-failed')
+        self.assertIn("BeerMat couldn't read this laptop's Wi-Fi (Operation canceled)", text)
+        self.assertNotIn('--no-laptop', text)
+        CASES['no-laptop'] = {**CASES['linux'], 'laptop': {'unavailable': 'Laptop controls are not available here', 'off': True}}
+        self.assertIn('--no-laptop', self.show('no-laptop'))
+
 
 if __name__ == '__main__':
     unittest.main()
