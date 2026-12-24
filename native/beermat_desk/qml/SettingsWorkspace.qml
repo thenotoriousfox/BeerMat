@@ -125,7 +125,7 @@ ScrollView {
             // Four across, or two in a narrow window.
             anchors.fill: parent; columns: width < 900 ? 2 : 4; columnSpacing: 14; rowSpacing: 8
             Label { text: "Quiz name"; color: Theme.muted }
-            Field { text: settings.room.title || ""; Layout.fillWidth: true; maximumLength: 80; onEditingFinished: if (text !== settings.room.title) desk.prefs.set("title", text) }
+            Field { objectName: "quizName"; saved: settings.room.title || ""; Layout.fillWidth: true; maximumLength: 80; onEditingFinished: if (text !== settings.room.title) desk.prefs.set("title", text) }
             Label { text: "Team limit (0: none)"; color: Theme.muted }
             SpinBox { from: 0; to: 250; editable: true; value: settings.room.maxTeams || 0; onValueModified: desk.prefs.set("maxTeams", value) }
             Label { text: "Language (TV and phones)"; color: Theme.muted }

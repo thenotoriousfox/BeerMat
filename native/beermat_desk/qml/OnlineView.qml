@@ -76,11 +76,11 @@ RowLayout {
                 width: parent.width; spacing: 8
                 GridLayout {
                     Layout.fillWidth: true; columns: 4; columnSpacing: 10; rowSpacing: 6
-                    Label { text: "Name"; color: Theme.muted } Field { id: vName; text: view.v.name || ""; Layout.fillWidth: true }
-                    Label { text: "Town"; color: Theme.muted } Field { id: vTown; text: view.v.town || ""; Layout.fillWidth: true }
-                    Label { text: "Postcode"; color: Theme.muted } Field { id: vPostcode; text: view.v.postcode || ""; Layout.fillWidth: true }
-                    Label { text: "Website"; color: Theme.muted } Field { id: vWebsite; text: view.v.website || ""; Layout.fillWidth: true }
-                    Label { text: "Address"; color: Theme.muted } Field { id: vAddress; text: view.v.address || ""; Layout.fillWidth: true; Layout.columnSpan: 3 }
+                    Label { text: "Name"; color: Theme.muted } Field { id: vName; saved: view.v.name || ""; Layout.fillWidth: true }
+                    Label { text: "Town"; color: Theme.muted } Field { id: vTown; saved: view.v.town || ""; Layout.fillWidth: true }
+                    Label { text: "Postcode"; color: Theme.muted } Field { id: vPostcode; saved: view.v.postcode || ""; Layout.fillWidth: true }
+                    Label { text: "Website"; color: Theme.muted } Field { id: vWebsite; saved: view.v.website || ""; Layout.fillWidth: true }
+                    Label { text: "Address"; color: Theme.muted } Field { id: vAddress; saved: view.v.address || ""; Layout.fillWidth: true; Layout.columnSpan: 3 }
                     Label { text: "Map position"; color: Theme.muted }
                     RowLayout {
                         Layout.columnSpan: 3
@@ -98,7 +98,7 @@ RowLayout {
                             required property var modelData
                             required property int index
                             CheckBox { text: modelData.day.slice(0, 3); checked: modelData.on; palette.windowText: Theme.text; onToggled: view.nights[index].on = checked }
-                            Field { text: modelData.time; enabled: modelData.on; implicitWidth: 80; inputMask: "99:99"; onEditingFinished: view.nights[index].time = text }
+                            Field { saved: modelData.time; enabled: modelData.on; implicitWidth: 80; inputMask: "99:99"; onEditingFinished: view.nights[index].time = text }
                         }
                     }
                 }

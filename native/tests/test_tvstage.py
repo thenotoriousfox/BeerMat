@@ -137,6 +137,8 @@ CASES = {
     'picture-blur': state(q=question(type='picture', options=[], media=PICTURE, reveal='blur')),
     'reactions': state(q=question(type='musicbingo', options=[], bingo={'played': 3, 'titles': [], 'winners': [], 'board': False, 'music': True},
                                   reactionTable={'song': 3, 'now': [{'name': 'Owls', 'ms': 1800}, {'name': 'Bears', 'ms': 2600}], 'leaders': [{'name': 'Owls', 'songs': 2}]})),
+    'review': state('review', review={'question': question(text='Capital of France?', type='text', options=[], answer='Paris', answerNote='Not Lyon', open=False, live=False, revealed=True),
+                                      'answers': [{'team': 't1', 'name': 'Bears', 'value': 'Paris', 'points': 1}, {'team': 't2', 'name': 'Owls', 'value': 'Lyon', 'points': 0}]}),
     'groups': state('leaderboard', groups=[{'name': 'Sales', 'teams': 2, 'average': 10.5, 'rank': 1}, {'name': 'Tech', 'teams': 1, 'average': 7, 'rank': 2}]),
     'slides': state('slides', slides=[{'media': PICTURE, 'seconds': 5}, {'media': PICTURE, 'seconds': 5}]),
     'wheel-rollover': state('wheel', wheel={'id': 'w2', 'items': ['🏆 £30', 'Roll over', 'Roll over'], 'result': 2, 'spun': 0, 'title': 'Jackpot', 'note': 'The jackpot rolls over to £40'}),
@@ -366,6 +368,72 @@ class TvStageTest(unittest.TestCase):
         for _ in range(50):
             app.processEvents(); time.sleep(0.02)
         self.assertEqual(opening, lst.property('row'))
+
+    def test_put_in_order_sent_after_waiting_shows_its_items(self):
+        """A put-in-order question waiting to be sent comes with no items (order []); once sent, its rows show."""
+        def rows():
+            out = []
+            for row in self.stage.findChild(QObject, 'sequenceList').childItems():
+                try:
+                    if row.objectName() == 'sequenceItem' and row.property('visible'):
+                        out.append(row)
+                except TypeError:
+                    pass
+            return out
+        q = question(type='sequence', options=[], items=[], order=[], text='', held=True)
+        self.show(state(q=q))
+        self.assertEqual(rows(), [])
+        self.show(state(q={**q, 'held': False, 'text': 'Smallest first', 'items': ['One', 'Two', 'Three'], 'order': [2, 0, 1]}))
+        self.assertEqual(len(rows()), 3, 'the rows show once the question is sent')
+
+    def test_a_past_question_reviewed_shows_its_answer_and_teams(self):
+        texts = []
+        self.show(CASES['review'])
+        for item in items(self.stage.findChild(QObject, 'reviewView')):
+            try:
+                if item.property('visible') and isinstance(item.property('text'), str):
+                    texts.append(item.property('text'))
+            except TypeError:
+                pass
+        self.assertIn('Capital of France?', texts)
+        self.assertTrue(any('Paris' in t for t in texts), texts)
+        self.assertIn('Owls', texts)
+
+    def test_a_picture_the_server_turned_away_is_asked_for_again(self):
+        """The quiz server (Node) answers 408 on a connection that sat open with no request; Qt counts that as the
+        picture failing. The TV asks again, and the picture shows."""
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        body = Path(PICTURE).read_bytes()
+        asked = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                if len(asked) == 1:
+                    self.send_response(408); self.send_header('Connection', 'close'); self.send_header('Content-Length', '0'); self.end_headers()
+                    return
+                self.send_response(200); self.send_header('Content-Type', 'image/png'); self.send_header('Content-Length', str(len(body))); self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.stage.setProperty('serverUrl', f'http://127.0.0.1:{server.server_address[1]}')
+        try:
+            self.show(state(q=question(type='picture', options=[], media='/media/turned-away.png', open=False, live=False, revealed=True)))
+            picture = self.stage.findChild(QObject, 'questionPicture')
+            for _ in range(100):
+                if picture.property('progress') == 1 and picture.property('paintedWidth') > 0:
+                    break
+                app.processEvents(); time.sleep(0.02)
+            problems.clear()
+            self.assertGreaterEqual(len(asked), 2, 'asked again')
+            self.assertGreater(picture.property('paintedWidth'), 0, 'the picture shows')
+        finally:
+            server.shutdown()
+            self.stage.setProperty('serverUrl', '')
 
     def test_the_clip_playing_is_lit(self):
         """Sound clips: a disc for every clip, the one playing lit (also when the quizmaster plays one again)."""
