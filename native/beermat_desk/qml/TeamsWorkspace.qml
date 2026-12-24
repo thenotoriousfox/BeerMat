@@ -133,11 +133,22 @@ RowLayout {
                 id: teamList
                 anchors.fill: parent
                 clip: true; spacing: 6
-                model: view.allTeams || []
+                // By count, not the list itself: the desk reloads the teams every second or so (each a new list, if
+                // only for the ping times), and a new list as the model rebuilt every row, taking an open row's boxes
+                // and what was being typed in them. Each row reads its team by place; a different team in that place
+                // (one joined or renamed above it) empties what was typed for the last one.
+                model: (view.allTeams || []).length
                 property string chosen: ""
                 delegate: Rectangle {
                     id: teamRow
-                    required property var modelData
+                    required property int index
+                    readonly property var modelData: (view.allTeams || [])[index] || ({id: "", name: "", score: 0, enabled: true, group: "", note: "", table: 0, photo: "", photoStatus: ""})
+                    readonly property string teamId: modelData.id
+                    // The saved table number fills the box when it changes, not on every reload (which would undo the arrows).
+                    readonly property int savedTable: modelData.table || 0
+                    onSavedTableChanged: table.value = savedTable
+                    Component.onCompleted: table.value = savedTable
+                    onTeamIdChanged: { newName.clear(); reason.clear(); correction.value = 0; group.typing = false; group.text = modelData.group; note.typing = false; note.text = modelData.note; table.value = savedTable }
                     readonly property bool open: teamList.chosen === modelData.id
                     width: ListView.view.width
                     height: open ? 44 + tools.implicitHeight + 12 : 44
@@ -178,13 +189,13 @@ RowLayout {
                         }
                         // Team groups (department against department) and the room map (which table a team sits at).
                         RowLayout {
-                            Field { id: group; placeholderText: "Group (e.g. Sales)"; text: teamRow.modelData.group; Layout.fillWidth: true; maximumLength: 30 }
+                            Field { id: group; placeholderText: "Group (e.g. Sales)"; saved: teamRow.modelData.group; Layout.fillWidth: true; maximumLength: 30 }
                             DeskButton { text: "Save group"; implicitHeight: 32; onClicked: desk.teamGroup(teamRow.modelData.id, group.text) }
-                            SpinBox { id: table; from: 0; to: 500; value: teamRow.modelData.table; editable: true; ToolTip.visible: hovered; ToolTip.text: "Table number (0: none)" }
+                            SpinBox { id: table; from: 0; to: 500; editable: true; ToolTip.visible: hovered; ToolTip.text: "Table number (0: none)" }
                             DeskButton { text: "Save table"; implicitHeight: 32; onClicked: desk.teamTable(teamRow.modelData.id, table.value) }
                         }
                         RowLayout {
-                            Field { id: note; placeholderText: "Private note (only on the desk)"; text: teamRow.modelData.note; Layout.fillWidth: true; maximumLength: 500 }
+                            Field { id: note; placeholderText: "Private note (only on the desk)"; saved: teamRow.modelData.note; Layout.fillWidth: true; maximumLength: 500 }
                             DeskButton { text: "Save note"; implicitHeight: 32; onClicked: desk.teamNote(teamRow.modelData.id, note.text) }
                         }
                         RowLayout {

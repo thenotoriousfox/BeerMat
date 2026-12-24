@@ -348,8 +348,17 @@ Item {
                         }
                         // Picture (or a sound playing on the desk)
                         Image {
+                            objectName: "questionPicture"
                             visible: questionView.isImage
-                            source: questionView.isImage ? (questionView.q.media.startsWith("http") ? questionView.q.media : root.serverUrl + questionView.q.media) : ""
+                            readonly property string picture: questionView.isImage ? (questionView.q.media.startsWith("http") ? questionView.q.media : root.serverUrl + questionView.q.media) : ""
+                            // Tried again when it fails: the quiz server (Node) answers 408 on a connection left open with
+                            // no request on it for a while, and Qt reads that as the picture failing rather than asking
+                            // again on a new connection (as a browser does). The same picture with ?try=n comes afresh.
+                            property int attempt: 0
+                            onPictureChanged: attempt = 0
+                            source: !picture ? "" : attempt ? `${picture}${picture.includes("?") ? "&" : "?"}try=${attempt}` : picture
+                            onStatusChanged: if (status === Image.Error && attempt < 4) pictureRetry.restart()
+                            Timer { id: pictureRetry; interval: 300; onTriggered: parent.attempt++ }
                             Layout.fillHeight: true; Layout.fillWidth: questionView.pictureAlone; Layout.preferredWidth: visible ? 760 : 0
                             fillMode: Image.PreserveAspectFit; asynchronous: true; smooth: true
                             // A picture revealed over the question's time (reveal: blur or tiles): how much shows, 0–1.
@@ -495,11 +504,12 @@ Item {
                                 readonly property real rowHeight: Math.max(40, Math.min(170, order.length ? (height + gap) / order.length - gap : 92))
                                 readonly property real row: rowHeight + gap
                                 // Kept per question: every state update brings a new q.order, which would rebuild the rows
-                                // (and skip the slide) just as the reveal arrives.
+                                // (and skip the slide) just as the reveal arrives. A question waiting to be sent comes with
+                                // no items (order []): its rows are taken once it's sent.
                                 property var order: []
                                 property int question: 0
                                 onQChanged: if (!q || q.type !== "sequence" || !q.order) { order = []; question = 0 }
-                                            else if (q.id !== question) { question = q.id; order = q.order }
+                                            else if (q.id !== question || (!order.length && q.order.length)) { question = q.id; order = q.order }
                                 visible: order.length > 0
                                 Layout.fillWidth: true; Layout.fillHeight: visible; Layout.verticalStretchFactor: 1000; Layout.maximumHeight: order.length * (170 + 16)
                                 implicitHeight: visible ? order.length * (92 + 16) - 16 : 0
@@ -931,6 +941,7 @@ Item {
 
             // Review: a past question shown with its answers and scores.
             Item {
+                id: reviewView
                 objectName: "reviewView"
                 anchors.fill: parent
                 opacity: root.view === "review" ? 1 : 0; visible: opacity > 0
