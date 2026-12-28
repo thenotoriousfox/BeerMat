@@ -100,6 +100,18 @@ live, paused, revealed, revealing, buzz?, bingo?, clipGame?`, and after the reve
   go in the order of the web pages' `seededOrder(20, "tiles:" + id)`); sharp, or uncovered, once answers close.
 - `reactionTable: {song, now: [{name, ms}], leaders: [{name, songs}]}` on music bingo with the reaction table.
 
+**Round-End Sudden Death**: while the teams level for first place settle it, the state of teams and TVs has `suddenDeath`
+(otherwise `null`):
+`{status, round, question, unit, teams: [{id, name, photo}], answered, winner: {id, name, points} | null, tied: [name], answers: [{team, name, answer, distance}]}`.
+
+- `status`: `ready` (the tie is announced, some seconds after the round's last answer), `answering`, `closed` (answers
+  in, not revealed yet), then `won`, `tied` (equally close: those teams play another) or `none` (nobody won it).
+  `question` is the tie-breaker's id, `null` until it's asked. `winner`, `tied` and `answers` are only there once revealed.
+- A team's state adds `suddenDeath.playing`. The tie-breaker itself is the state's ordinary `question`: `type` `nearest`,
+  with `suddenDeath: true` and `unit`. A team that isn't playing gets it with `spectator: true` and `open: false`, and
+  `/api/answer` and `/api/draft` answer 403. An older client therefore plays it as any nearest question, or sees it closed.
+- `first.kind` is `suddenDeath` for its winner's spotlight.
+
 **Timing**: `deadline` is server time. A client's countdown is `deadline - serverTime` measured at receipt, then
 run on the local monotonic clock; it is only a display. The server decides lateness.
 
@@ -185,6 +197,15 @@ Pro). Clients never decide it and never check the plan.
 state (`plan`, `rehearsal: {mode, canGoLive, options, sims, devices, log}`, `question` with private fields, `answers`,
 `teams`, `board`, `timer`, …). Actions are the routes listed in `docs/NATIVE-MIGRATION.md` §2; each mutating call
 that targets the current question carries `expectedQuestion` so a double press can't skip one.
+
+`suddenDeath` in the desk's state (and the decks') is the whole of it: `{enabled, seconds, pool: {count, rounds,
+recommended, short, unused}, status, blocking, round, roundId, unmarked, teams, eligible: [{id, name, answered}], question,
+next, answers: [{team, name, value, distance, points}], winner, can: {start, replace, retry, skip}, exhausted}`; `status` is also
+`skipped` or `over` (marking ended the tie). `POST /api/host/sudden-death` `{action, expectedQuestion}` with `action`
+`start`, `replace` (another question: takes back the point and answers of the one asked), `retry` (ask the same one again,
+only if nobody answered) or `skip`. While `blocking`, `nextStep` is `suddenDeath` (or `suddenDeathSkip` with none left),
+`/api/host/next` starts it, and opening another question, showing the leaderboard or ending the quiz answers 409. The
+winner is corrected with `/api/host/mark` (`points` 1 or 0): the point moves, so there is only ever one.
 
 ### The phone deck
 

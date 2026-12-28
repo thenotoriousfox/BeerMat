@@ -425,7 +425,9 @@ async function readQuiz(q) {
   };
   const answerOf = x => [x.answer, x.correct?.length && `correct: ${x.correct.join(', ')}`, x.items?.length && `items: ${x.items.join(' → ')}`,
     x.itemAnswers?.length && `answers: ${x.itemAnswers.join(' · ')}`, x.aliases?.length && `also: ${x.aliases.join(', ')}`].filter(Boolean).join(' · ');
-  view.replaceChildren(el('h3', `${quiz.title} — read before approving`), ...quiz.rounds.map(r => {
+  // Round-End Sudden Death's own questions, read as one more round.
+  const pool = quiz.suddenDeath?.questions?.length ? [{title: `Round-End Sudden Death (${quiz.suddenDeath.enabled ? 'on' : 'off'})`, questions: quiz.suddenDeath.questions.map(x => ({...x, answer: [x.answer, x.unit].filter(Boolean).join(' '), type: 'tie-breaker', points: 1}))}] : [];
+  view.replaceChildren(el('h3', `${quiz.title} — read before approving`), ...[...quiz.rounds, ...pool].map(r => {
     const round = el('section'); round.append(el('h4', r.title + (r.secret ? ' (secret round)' : '')));
     const list = el('ol');
     for (const x of r.questions) {

@@ -213,6 +213,8 @@ final class DeckModel: ObservableObject {
                 self.say(t("Quiz finished: the final standings are on the TV")); await self.refresh()
             }
         case "show": act("board", ["action": "show"], t("Leaderboard on the TV"))
+        case "suddenDeath": suddenDeath("start")
+        case "suddenDeathSkip": suddenDeath("skip")
         case "recap": act("recap", ["action": "start"], t("The secret round’s first answer is on the TV"))
         case "recapAnswer", "recapResults": act("recap", ["action": "next"], step == "recapResults" ? t("The round’s results are on the TV") : t("Next secret answer revealed"))
         case "reveal", "revealFirst", "revealSecond":
@@ -230,6 +232,12 @@ final class DeckModel: ObservableObject {
             try await self.hostCommand("back", body)
             self.say(t("Back: {step}", ["step": label.prefix(1).lowercased() + label.dropFirst()])); await self.refresh()
         }
+    }
+
+    /// Sudden Death's controls. The question the phone shows goes with each, so a second tap can't act on the next one.
+    func suddenDeath(_ action: String) {
+        let done: String = action == "skip" ? t("Sudden Death skipped") : action == "replace" && deck?.suddenDeath?.status == "ready" ? t("Another tie-breaker is ready") : t("Tie-breaker opened")
+        act("sudden-death", ["action": action, "expectedQuestion": current], done)
     }
 
     func send() { if deck?.canSend == true { act("send", [:], t("Question sent to the phones")) } }

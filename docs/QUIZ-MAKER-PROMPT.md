@@ -15,6 +15,7 @@ Output the quiz as a quiz file for **BeerMat**, an offline pub quiz system: the 
 - `rounds`: up to 60. Each needs `id`, a `title` (1–100 characters) and `questions`.
 - Every round `id` and question `id` must be unique across the whole file, and use only letters, digits, `-` and `_` (1–80 characters). For example: `r1`, `r1-q1`, `r1-q2`, `r2`, `r2-q1`.
 - Up to 1,000 questions in total.
+- A quiz may add `suddenDeath`, a pool of number questions that settle a tie for first place at the end of each round: see Round-End Sudden Death below.
 - The TV shows the leaderboard automatically after the last question of each round.
 - A round may add `"secret": true` (usually the final round): teams don't see their marks or the answers for its questions, and the leaderboard stays hidden, until the quizmaster ends the quiz. For example: `{"id": "r6", "title": "Final round", "secret": true, "questions": [ … ]}`. Leave it out for normal rounds.
 - A round may add an `intro` (up to 1,000 characters): how the round works, in a sentence or two, for the quizmaster to read out before starting it. The quizmaster's desk and phone show it as the round comes up; the TV and teams don't. For example: `{"id": "r2", "title": "Round 2 · Risk It", "intro": "Five questions, 4 points each. A wrong answer loses 4 points, but leaving it blank loses nothing.", "questions": [ … ]}`. Write one for any round that plays differently from the one before it.
@@ -157,6 +158,48 @@ Optional on most types:
 
 Spotify links must be real tracks: BeerMat plays whatever track the id points to.
 
+## Round-End Sudden Death (optional)
+
+With it on, BeerMat checks the leaderboard after every scored round, the last one included. If two or more teams are level for **first** place, those teams (and only those) answer a number question: the closest answer, above or below, wins one bonus point. Teams level for any other place carry on. Equally close teams play another one.
+
+Its questions are a pool of their own, beside `rounds`, never inside a round:
+
+```json
+{
+  "title": "Friday Night Quiz",
+  "rounds": [ … ],
+  "suddenDeath": {
+    "enabled": true,
+    "seconds": 30,
+    "questions": [
+      {"id": "sd1", "text": "How tall is the Eiffel Tower, to the tip of its aerials?", "answer": "330", "unit": "metres", "answerNote": "It was 300 metres when it opened in 1889."}
+    ]
+  }
+}
+```
+
+| Field | Rule |
+|---|---|
+| `enabled` | `true` or `false` (default `false`). Leave `suddenDeath` out altogether for a quiz without it |
+| `seconds` | Time to answer every tie-breaker: whole number, 5–7,200, default 30 |
+| `questions` | Up to 200 tie-breakers, asked in this order; each is used once |
+| `id` | Unique across the whole file: rounds, their questions and tie-breakers |
+| `text` | The question, 1–1,000 characters. No two tie-breakers the same |
+| `answer` | A plain number as a string, such as `"330"` or `"-4.5"`: no commas, words or units |
+| `unit` | Optional, up to 30 characters: what the number is in (`"metres"`), shown to teams as they answer |
+| `answerNote` | Optional, up to 300 characters: shown with the answer |
+
+When a quiz uses it:
+
+- Write **exactly the normal number of scored questions** asked for. Tie-breakers are extra: they don't count towards it, and don't replace any.
+- Write at least **one tie-breaker for each scored round, plus two spare**. A standard six-round quiz needs **eight**. (BeerMat warns about a smaller pool but still plays it.)
+- Every answer must be a single number anyone can check independently, with only one right value. Say exactly what is counted and, for figures that change, the date ("at the 2021 census"). Avoid estimates and disputed records.
+- Give the `unit` whenever the number has one, and make sure the question and the unit agree.
+- No repeats: not within the pool, and none that a scored question already asks or gives away.
+- Use `"seconds": 30` unless asked otherwise.
+- Don't give tie-breakers `type`, `points`, `seconds`, `fastestFingers`, `speedBonus`, `evil`, `wager` or `media`: they are always closest-number questions worth the one bonus point.
+- Don't also write a `tieBreaker: true` question: Sudden Death settles the last round too. (`tieBreaker` still works as before in quizzes without `suddenDeath`.)
+
 ## Example
 
 ```json
@@ -189,6 +232,46 @@ Spotify links must be real tracks: BeerMat plays whatever track the id points to
 }
 ```
 
+## Example with Round-End Sudden Death
+
+Six scored rounds (shortened here to a question each), so eight tie-breakers:
+
+```json
+{
+  "title": "Six-Round Quiz with Sudden Death",
+  "rounds": [
+    {"id": "r1", "title": "Round 1 · General knowledge", "questions": [
+      {"id": "r1-q1", "type": "choice", "text": "Which planet is known as the Red Planet?", "seconds": 20, "points": 1, "options": ["Venus", "Mars", "Jupiter", "Saturn"], "answer": "Mars"}
+    ]},
+    {"id": "r2", "title": "Round 2 · Music", "questions": [
+      {"id": "r2-q1", "type": "text", "text": "Which band released the album Abbey Road?", "seconds": 30, "points": 1, "answer": "The Beatles", "aliases": ["Beatles"]}
+    ]},
+    {"id": "r3", "title": "Round 3 · Geography", "questions": [
+      {"id": "r3-q1", "type": "letter", "text": "Tap the first letter of the capital of Italy", "seconds": 15, "points": 1, "answer": "R", "answerNote": "Rome"}
+    ]},
+    {"id": "r4", "title": "Round 4 · Fastest fingers", "questions": [
+      {"id": "r4-q1", "type": "choice", "text": "Which is the largest ocean?", "seconds": 20, "points": 1, "options": ["Atlantic", "Indian", "Pacific", "Arctic"], "answer": "Pacific", "fastestFingers": true, "speedBonus": 3}
+    ]},
+    {"id": "r5", "title": "Round 5 · Risk It", "questions": [
+      {"id": "r5-q1", "type": "text", "text": "What is the chemical symbol for gold?", "seconds": 30, "points": 2, "answer": "Au", "evil": true}
+    ]},
+    {"id": "r6", "title": "Round 6 · Final wager", "questions": [
+      {"id": "r6-q1", "type": "number", "text": "How many sides does a dodecagon have?", "seconds": 45, "points": 5, "answer": "12", "wager": 5}
+    ]}
+  ],
+  "suddenDeath": {"enabled": true, "seconds": 30, "questions": [
+    {"id": "sd1", "text": "How tall is the Eiffel Tower, to the tip of its aerials?", "answer": "330", "unit": "metres", "answerNote": "It grew by 6 metres in 2022, with a new aerial."},
+    {"id": "sd2", "text": "How many bones are there in a typical adult human body?", "answer": "206", "unit": "bones", "answerNote": "Babies are born with more; some join up as they grow."},
+    {"id": "sd3", "text": "How many chemical elements are in the periodic table?", "answer": "118", "unit": "elements", "answerNote": "The latest four were named in 2016."},
+    {"id": "sd4", "text": "How long is a marathon, in metres?", "answer": "42195", "unit": "metres"},
+    {"id": "sd5", "text": "How high is Ben Nevis, the UK’s highest mountain?", "answer": "1345", "unit": "metres"},
+    {"id": "sd6", "text": "How many seconds are there in a day of 24 hours?", "answer": "86400", "unit": "seconds", "answerNote": "24 × 60 × 60."},
+    {"id": "sd7", "text": "How many Earth days does Mercury take to go round the Sun, to the nearest day?", "answer": "88", "unit": "days"},
+    {"id": "sd8", "text": "How many keys are there on a standard full-size piano?", "answer": "88", "unit": "keys", "answerNote": "52 white and 36 black."}
+  ]}
+}
+```
+
 ## Before you answer, check the file
 
 - [ ] The file is valid JSON (no comments, no trailing commas), with `title` and `rounds`.
@@ -203,3 +286,4 @@ Spotify links must be real tracks: BeerMat plays whatever track the id points to
 - [ ] Every clip has `spotify` with `start` (or real `media`); every `audio` question has a `clip` or real `media`.
 - [ ] `fiftyFifty` only on `choice` with 3+ options and an `answer`; `wipeout` only on `multi`; `reveal` only on `picture`; `perCall` above 1 and `speed` only on number `bingo`.
 - [ ] Any `itemAliases` has one list per sheet item; `partScoring` is `each`, `split` or `all`.
+- [ ] With `suddenDeath`: the scored rounds still have exactly the number of questions asked for; there is a tie-breaker for each scored round and two spare (eight for six rounds); every tie-breaker's `answer` is a plain number, checked, with its `unit`; none is repeated.

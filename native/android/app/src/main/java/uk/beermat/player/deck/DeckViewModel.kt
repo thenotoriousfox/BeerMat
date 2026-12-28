@@ -206,6 +206,8 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
                 say(t("Quiz finished: the final standings are on the TV")); refresh()
             }
             "show" -> act("board", JSONObject().put("action", "show"), t("Leaderboard on the TV"))
+            "suddenDeath" -> suddenDeath("start")
+            "suddenDeathSkip" -> suddenDeath("skip")
             "recap" -> act("recap", JSONObject().put("action", "start"), t("The secret round’s first answer is on the TV"))
             "recapAnswer", "recapResults" -> act("recap", JSONObject().put("action", "next"), if (step == "recapResults") t("The round’s results are on the TV") else t("Next secret answer revealed"))
             "reveal", "revealFirst", "revealSecond" -> act("board", JSONObject().put("action", "next"), when (step) { "revealFirst" -> t("The leader revealed"); "revealSecond" -> t("Second place revealed: the full board"); else -> t("Next position revealed") })
@@ -221,6 +223,10 @@ class DeckViewModel(app: Application) : AndroidViewModel(app) {
             say(t("Back: {step}", "step" to label)); refresh()
         }
     }
+
+    /** Sudden Death's controls. The question the phone shows goes with each, so a second tap can't act on the next one. */
+    fun suddenDeath(action: String) = act("sudden-death", JSONObject().put("action", action).put("expectedQuestion", current),
+        when { action == "skip" -> t("Sudden Death skipped"); action == "replace" && deck?.suddenDeath?.status == "ready" -> t("Another tie-breaker is ready"); else -> t("Tie-breaker opened") })
 
     fun send() { if (deck?.canSend == true) act("send", done = t("Question sent to the phones")) }
     /** VAR Check ruling: overturned gives the question's points; either way the TV shows the decision. */

@@ -100,6 +100,8 @@ export function createSimulator({port, privateQuestion, joinToken, options, log 
     const ms = Math.max(1000, q.deadline - Date.now());
     for (const team of teams.values()) {
       if (team.manual) continue;
+      // Sudden Death: only the teams level for first place answer.
+      if (q.players && !q.players.includes(team.name)) continue;
       if (q.type === 'buzzer') {
         if (options.buzzers && random() < .5) later(400 + random() * Math.min(ms, 8000), () => act(team, 'buzz'));
         continue;

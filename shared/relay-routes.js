@@ -6,5 +6,5 @@ export const RELAY_ROUTES = new Set([
   'send', 'close', 'reveal', 'next', 'back', 'mark', 'buzz', 'board', 'recap', 'pause', 'resume', 'deck-command', 'var', 'spotlight', 'settings', 'logout',
   // The phone's Tools and the rest of running the room: wheels, countdown, Fast Track, a question on the fly, bingo
   // calls, the waiting room, photos and score corrections.
-  'wheel', 'timer', 'fasttrack', 'fly', 'fly/answer', 'bingo-verdict', 'admit', 'team', 'adjust',
+  'wheel', 'timer', 'fasttrack', 'fly', 'fly/answer', 'bingo-verdict', 'sudden-death', 'admit', 'team', 'adjust',
 ]);

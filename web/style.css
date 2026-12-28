@@ -376,6 +376,40 @@ html:has(#wheelSection:not([hidden])), html:has(#wheelSection:not([hidden])) .de
 .recap-teams li.right { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 18%, transparent); }
 .recap-teams li.lost { color: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 18%, transparent); }
 .recap #recapBoard li.first { border-color: var(--gold); }
+/* Round-End Sudden Death: the TV's own view, a phone's note, and the quizmaster's panel. */
+.sudden { text-align: center; }
+.sudden-head { margin: 0; font-size: clamp(3rem, 9vw, 7rem); font-weight: 900; line-height: 1; letter-spacing: .04em; color: var(--pink); text-shadow: 0 0 40px color-mix(in srgb, var(--pink) 60%, transparent); animation: sudden-pulse 2.4s ease-in-out infinite; }
+@keyframes sudden-pulse { 50% { text-shadow: 0 0 80px color-mix(in srgb, var(--pink) 95%, transparent); } }
+.sudden .sudden-teams { list-style: none; padding: 0; margin: .6em 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.sudden .sudden-teams li { display: flex; align-items: center; gap: 10px; padding: 8px 26px; border-radius: 999px; border: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); font-weight: 900; font-size: clamp(1.4rem, 3.4vw, 2.8rem); }
+.sudden .sudden-teams li.won { border-color: var(--good); background: color-mix(in srgb, var(--good) 26%, transparent); }
+.sudden-why { color: var(--gold-hi); font-weight: 800; font-size: clamp(1.1rem, 2.4vw, 2rem); margin: .3em 0; }
+#suddenQuestion { font-size: clamp(2rem, 5vw, 4rem); font-weight: 900; line-height: 1.12; margin: .4em 0; overflow-wrap: anywhere; }
+#suddenQuestion.small { font-size: clamp(1.4rem, 2.8vw, 2.4rem); }
+#suddenAnswered { font-size: clamp(1.1rem, 2vw, 1.7rem); }
+.sudden-answer { font-family: var(--display); font-weight: 900; color: var(--gold-hi); font-size: clamp(2.2rem, 5vw, 4.4rem); margin: .1em 0; }
+.sudden-outcome { font-size: clamp(1.6rem, 3.6vw, 3rem); font-weight: 900; margin: .3em 0; }
+.sudden-point { display: inline-block; padding: .05em .5em; border-radius: 999px; background: var(--good); color: #06291b; animation: sudden-point 1s cubic-bezier(.2, .9, .3, 1.5) both; }
+.sudden-point[hidden] { display: none; }
+@keyframes sudden-point { 0% { transform: scale(0) rotate(-12deg); } 60% { transform: scale(1.35) rotate(4deg); } 100% { transform: none; } }
+.sudden-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; text-align: left; align-items: start; }
+.sudden-answers { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.sudden-answers li { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; padding: .35em .7em; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 700; }
+.sudden-answers li.won { border-color: var(--good); }
+body[data-role=display] .sudden-answers li { font-size: clamp(1.2rem, 2.4vw, 2.1rem); }
+.sudden-note { display: grid; gap: 4px; margin: 12px 0; padding: 14px 16px; border-radius: 16px; border: 2px solid var(--pink); background: color-mix(in srgb, var(--pink) 14%, transparent); font-weight: 700; }
+.sudden-note[hidden] { display: none; }
+.sudden-note strong { color: var(--pink); letter-spacing: .12em; }
+.sudden-panel.live { margin: 12px 0; padding: 14px 16px; border-radius: var(--radius-sm); border: 2px solid var(--pink); background: color-mix(in srgb, var(--pink) 12%, transparent); text-align: left; }
+.sudden-panel p { margin: 0 0 8px; }
+.sudden-text { font-weight: 800; font-size: 1.15rem; }
+.sudden-key, .sudden-won { color: var(--gold-hi); font-weight: 800; }
+.sudden-editor { margin-top: 18px; }
+.sudden-row { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.sudden-row .grid { margin: 0; }
+.sudden-preview { text-align: center; padding: 14px; border-radius: 16px; border: 2px solid var(--pink); }
+.sudden-preview p { margin: 4px 0; }
+@media (prefers-reduced-motion: reduce) { .sudden-head, .sudden-point { animation: none; } }
 /* Fastest fingers / closest wins: the team that came first, large, over the TV for a few seconds. */
 .first-place { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4vh 4vw;
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--bg-2) 92%, transparent), color-mix(in srgb, var(--bg) 97%, transparent) 70%); }

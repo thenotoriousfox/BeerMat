@@ -41,6 +41,9 @@ test('the example quiz that ships with BeerMat loads as the desk loads it, and e
     await host('settings', {waitingRoom: false});
     const saved = (await host('library')).rounds;
     assert.deepEqual(saved.map(r => r.questions.length), example.rounds.map(r => r.questions.length));
+    // A tie-breaker for each round and two spare, for Round-End Sudden Death.
+    assert.deepEqual((await host('library')).suddenDeath, example.suddenDeath);
+    assert.equal(example.suddenDeath.questions.length, example.rounds.length + 2);
     let current = null;
     for (const item of saved.flatMap(r => r.questions)) {
       const opened = await host('next', {expectedQuestion: current});

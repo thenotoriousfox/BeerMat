@@ -1,5 +1,5 @@
 import {qrMatrix} from './qr.js';
-import {$, element, api, message, readStorage, writeStorage, download, renderMedia, renderSolution, timeText, selectOptions, letters, live, enableSound, useSounds, buzzSound, renderPinpoint, bingoCall, avatar} from './app.js';
+import {$, element, api, message, readStorage, writeStorage, download, renderMedia, renderSolution, timeText, selectOptions, letters, live, enableSound, useSounds, buzzSound, renderPinpoint, bingoCall, avatar, renderSuddenDeath} from './app.js';
 import {slotFiles} from './soundnames.js';
 let key = readStorage('beermat-host', true), state = null, library = null, editingId = null, tab = 'live', dirty = false, reviewId = '', reviewSignature = '', busy = false;
 const uid = () => 'id-' + crypto.getRandomValues(new Uint32Array(4)).join('-');
@@ -285,10 +285,52 @@ function roundOptions(preferredRound, preferredQuestion) {
   fillQuestion(r?.questions.find(q => q.id === $('questionSelect').value));
   $('libraryStatus').textContent = `${library.rounds.length} ${library.rounds.length === 1 ? 'round' : 'rounds'} · ${library.rounds.reduce((n, r) => n + r.questions.length, 0)} questions · saved on this laptop`;
 }
-async function loadLibrary() {library = await request('library'); $('quizTitle').value = library.title; roundOptions();}
+// ---- Round-End Sudden Death: its switch, its time and its own number questions, kept apart from the rounds ----
+// Edited here as a copy, and saved together.
+let pool = null, poolDirty = false;
+const poolChanged = () => {poolDirty = true; $('suddenStatus').textContent = 'Unsaved Sudden Death changes'; renderPoolWarning();};
+function fillPool() {
+  pool = structuredClone(library.suddenDeath || {enabled: false, seconds: 30, questions: []}); poolDirty = false;
+  $('suddenEnabled').checked = pool.enabled; $('suddenSeconds').value = pool.seconds; $('suddenStatus').textContent = ''; renderPool(); renderPoolWarning();
+}
+// One for each scored round and two spare, as the server counts them (suddenDeathPool in model.js).
+function renderPoolWarning() {
+  const scores = q => !q.tieBreaker && q.type !== 'vote' && ['points', 'speedBonus', 'linkPoints', 'goWidePoints', 'fiftyPoints', 'penalty', 'passPenalty', 'agreePoints', 'reactionPoints'].some(k => q[k] > 0);
+  const rounds = library.rounds.filter(r => r.questions.some(scores)).length, n = pool.questions.length;
+  $('suddenCount').textContent = `${n} ${n === 1 ? 'tie-breaker' : 'tie-breakers'}`;
+  $('suddenWarning').textContent = $('suddenEnabled').checked && n < rounds + 2 ? `⚠ ${rounds + 2} tie-breakers are recommended: one for each of your ${rounds} scored ${rounds === 1 ? 'round' : 'rounds'}, and two spare. The quiz still works with fewer.` : '';
+}
+function renderPool() {
+  $('suddenList').replaceChildren(...pool.questions.map((q, i) => {
+    const row = element('div', undefined, 'sudden-row'); row.dataset.id = q.id;
+    const field = (label, key, max, extra = {}) => {const l = element('label', label), input = element(key === 'text' ? 'textarea' : 'input'); input.maxLength = max; input.value = q[key] || ''; input.dataset.field = key; Object.assign(input, extra);
+      const check = () => {if (key === 'answer') input.setCustomValidity(/^-?\d{1,15}(\.\d{1,6})?$/.test(input.value.trim()) ? '' : 'A plain number, such as 330: its units go in Units');}; check();
+      input.oninput = () => {q[key] = input.value; check(); poolChanged(); preview();}; l.append(input); return l;};
+    const grid = element('div', undefined, 'grid'); grid.append(field('Answer (a number)', 'answer', 23, {inputMode: 'decimal', required: true}), field('Units (optional)', 'unit', 30, {placeholder: 'e.g. metres'}));
+    const card = element('div', undefined, 'sudden-preview'); card.hidden = true;
+    const preview = () => card.replaceChildren(element('p', 'SUDDEN DEATH', 'eyebrow'), element('h3', q.text || '(no question yet)'), element('p', `${$('suddenSeconds').value}s · The closest answer wins one bonus point`, 'muted'), element('p', `Answer: ${[q.answer, q.unit].filter(Boolean).join(' ')}`, 'sudden-key'), element('p', q.answerNote || '', 'muted'));
+    const tool = (label, title, fn, cls = 'subtle') => {const b = element('button', label, cls); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.onclick = fn; return b;};
+    const move = to => () => {if (to < 0 || to >= pool.questions.length) return; pool.questions.splice(to, 0, ...pool.questions.splice(i, 1)); renderPool(); poolChanged();};
+    const tools = element('div', undefined, 'row'); tools.append(tool('↑', 'Move up', move(i - 1)), tool('↓', 'Move down', move(i + 1)), tool('Preview', 'Preview', () => {preview(); card.hidden = !card.hidden;}),
+      tool('Delete', 'Delete', () => {pool.questions.splice(i, 1); renderPool(); poolChanged();}, 'danger'));
+    row.append(field(`Tie-breaker ${i + 1}`, 'text', 1000, {rows: 2, required: true}), grid, field('Note shown with the answer (optional)', 'answerNote', 300), tools, card);
+    return row;
+  }));
+}
+$('suddenEnabled').onchange = $('suddenSeconds').oninput = poolChanged;
+$('suddenAdd').onclick = () => {pool.questions.push({id: uid(), text: '', answer: ''}); renderPool(); poolChanged(); $('suddenList').lastElementChild.querySelector('textarea').focus();};
+$('suddenForm').onsubmit = e => {e.preventDefault(); action(async () => {
+  if (!guardEditor()) return;
+  const next = cloneLibrary();
+  next.suddenDeath = {enabled: $('suddenEnabled').checked, seconds: Number($('suddenSeconds').value), questions: pool.questions.map(q => ({...q, answer: (q.answer || '').trim()}))};
+  // Off and empty: the quiz has no Sudden Death at all, as before it was tried.
+  if (!next.suddenDeath.enabled && !next.suddenDeath.questions.length) delete next.suddenDeath;
+  poolDirty = false; try {await saveLibrary(next, round()?.id, editingId ?? undefined);} catch (e) {poolDirty = true; throw e;}
+}, 'Sudden Death saved');};
+async function loadLibrary() {library = await request('library'); $('quizTitle').value = library.title; roundOptions(); fillPool();}
 async function saveLibrary(next, roundId, questionId) {
   library = await request('library/save', {revision: library.revision, quiz: next});
-  $('quizTitle').value = library.title; roundOptions(roundId, questionId);
+  $('quizTitle').value = library.title; roundOptions(roundId, questionId); if (!poolDirty) fillPool(); else renderPoolWarning();
 }
 const cloneLibrary = () => structuredClone(library);
 function readQuestion() {
@@ -356,7 +398,7 @@ for (const [id, delta] of [['moveUp', -1], ['moveDown', 1]]) $(id).onclick = () 
   if (to < 0 || to >= r.questions.length) return; [r.questions[i], r.questions[to]] = [r.questions[to], r.questions[i]]; await saveLibrary(next, r.id, editingId);
 });
 $('saveTitle').onclick = () => action(async () => {if (!guardEditor()) return; const next = cloneLibrary(); next.title = $('quizTitle').value; await saveLibrary(next, round()?.id, editingId);});
-$('reloadLibrary').onclick = () => action(async () => {if (guardEditor()) await loadLibrary();});
+$('reloadLibrary').onclick = () => action(async () => {if (guardEditor() && (!poolDirty || confirm('Discard unsaved Sudden Death changes?'))) await loadLibrary();});
 // Quiz files can carry their pictures and sounds inside them as data: URLs, so a quiz moves between laptops in one
 // file. Importing uploads each one (once, even if used twice) and swaps in its new /media/ path.
 const mediaTypes = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'audio/mpeg': '.mp3', 'audio/ogg': '.ogg', 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/wave': '.wav'};
@@ -462,20 +504,25 @@ function nextStep(s) {
   const r = s.recap;
   if (r?.active && !r.done) return r.shown + 1 >= r.count ? 'recapResults' : 'recapAnswer';
   if (r?.available) return 'recap';
+  // Teams level for first place at the end of a round (suddenDeath in server.js).
+  if (s.suddenDeath?.blocking) return s.suddenDeath.next ? 'suddenDeath' : 'suddenDeathSkip';
   if (b?.canShow) return 'show';
   if (allPlayed(s)) return 'finish';
   return b?.roundOver ? 'round' : 'question';
 }
-const nextLabels = {recap: 'Reveal the secret round', recapAnswer: 'Reveal the next secret answer', recapResults: 'Show the round’s results', reveal: 'Reveal next position', revealFirst: 'Reveal the leader', revealSecond: 'Reveal second place', show: 'Show leaderboard', finish: 'Finish quiz & reveal leaderboard', round: 'Start next round', question: 'Start next question'};
+const nextLabels = {suddenDeath: 'Sudden Death: ask the tie-breaker', suddenDeathSkip: 'Skip Sudden Death', recap: 'Reveal the secret round', recapAnswer: 'Reveal the next secret answer', recapResults: 'Show the round’s results', reveal: 'Reveal next position', revealFirst: 'Reveal the leader', revealSecond: 'Reveal second place', show: 'Show leaderboard', finish: 'Finish quiz & reveal leaderboard', round: 'Start next round', question: 'Start next question'};
 $('next').onclick = () => {
   const step = nextStep(state);
   if (step === 'finish') finishQuiz();
+  else if (step === 'suddenDeath') suddenDeath('start', 'Tie-breaker opened');
+  else if (step === 'suddenDeathSkip') {if (confirm('Skip Sudden Death? Nobody wins the bonus point, and the quiz carries on.')) suddenDeath('skip', 'Sudden Death skipped');}
   else if (step === 'show') action(() => request('board', {action: 'show'}), 'Leaderboard on the TV');
   else if (step === 'recap') action(() => request('recap', {action: 'start'}), 'The secret round’s first answer is on the TV');
   else if (step === 'recapAnswer' || step === 'recapResults') action(() => request('recap', {action: 'next'}), step === 'recapResults' ? 'The round’s results are on the TV' : 'Next secret answer revealed');
   else if (['reveal', 'revealFirst', 'revealSecond'].includes(step)) action(() => request('board', {action: 'next'}), step === 'revealFirst' ? 'The leader revealed' : step === 'revealSecond' ? 'Second place revealed: the full board' : 'Next position revealed');
   else if (step) action(() => request('next', {expectedQuestion: state.question?.id || null}), 'Next question opened');
 };
+const suddenDeath = (act, done) => action(() => request('sudden-death', {action: act, expectedQuestion: state.question?.id || null}), done);
 // Level for first place after the last question: the desk offers the tie-breaker (Next never opens one).
 // Phones hosting this quiz (Run the night in the BeerMat app): each can be taken off. No app: the same page in the
 // phone's browser, at the address players join + /deck.
@@ -1301,7 +1348,7 @@ function answerKey(q) {
   if (q.type === 'clips') return `Right clip: ${q.targetClip + 1}. ${q.clips[q.targetClip].label || '(unnamed)'}`;
   if (q.type === 'sheet') return `${q.items.length} sheet questions`;
   const i = q.options?.indexOf(q.answer);
-  return `Answer: ${q.type === 'choice' && i >= 0 ? `${letters[i]}. ` : ''}${q.answer || '(manual marking)'}${q.answerNote ? ` · ${q.answerNote}` : ''}${q.type === 'nearest' ? ` · top ${q.places} score` : ''}`;
+  return `Answer: ${q.type === 'choice' && i >= 0 ? `${letters[i]}. ` : ''}${q.answer || '(manual marking)'}${q.unit ? ` ${q.unit}` : ''}${q.answerNote ? ` · ${q.answerNote}` : ''}${q.type === 'nearest' && !q.suddenDeath ? ` · top ${q.places} score` : ''}`;
 }
 // Teams whose phone left the quiz page (switched app or locked) while this question was open.
 const awayText = list => list?.length ? '👀 Left the quiz page: ' + list.map(a => `${a.name} ${a.awayNow ? '(away now, ' : '('}${Math.round(a.ms / 1000)}s${a.count > 1 ? `, ${a.count} times` : ''})`).join(' · ') : '';
@@ -1367,9 +1414,9 @@ function renderState(s) {
   $('liveKey').textContent = q ? (q.hideText && !q.revealed ? '🎙 Read it out: the TV and phones don’t show the wording until the answer is revealed. · ' : '')
     + (q.held ? 'Read it out, then Send question (S): the TV and phones show it and the clock starts. · ' : '') + answerKey(q) : '';
   if (q?.id !== liveQuestion) {liveQuestion = q?.id; $('announced').value = '';}
-  renderBuzzPanel(q); renderBingoPanel(q); audioClipCue(q); $('videoPlay').hidden = $('videoStop').hidden = !(q?.type === 'video' && q.live); showDeskPlayer(); renderSounds(s); useSounds(s.sounds); renderLooks(s); renderTie(s); renderDecks(s);
+  renderBuzzPanel(q); renderBingoPanel(q); audioClipCue(q); $('videoPlay').hidden = $('videoStop').hidden = !(q?.type === 'video' && q.live); showDeskPlayer(); renderSounds(s); useSounds(s.sounds); renderLooks(s); renderTie(s); renderSuddenDeath($('suddenDeath'), s.settings.ended ? null : s.suddenDeath, suddenDeath, busy); renderDecks(s);
   if (clipRun && (q?.id !== clipRun.question || !q.live)) stopClips(); else renderClipsPanel(q);
-  $('liveCount').textContent = q ? `${s.answers.length} answers received · ${s.teams.filter(t => t.enabled && !t.waiting).length} active teams` : 'Add rounds in Quizzes, then start your first question.';
+  $('liveCount').textContent = q ? `${s.answers.length} answers received · ${q.suddenDeath ? `${s.suddenDeath?.eligible?.length || 0} teams playing` : `${s.teams.filter(t => t.enabled && !t.waiting).length} active teams`}` : 'Add rounds in Quizzes, then start your first question.';
   renderMedia($('liveMedia'), q); renderSolution($('liveSolution'), q);
   // Back undoes the last step Next took (the server says which, so it can label it).
   $('back').disabled = !s.back; $('back').title = s.back ? `${s.back.label} (Backspace)` : 'Nothing to go back to';
@@ -1445,6 +1492,7 @@ $('planRefresh').onclick = () => action(async () => {const plan = await request(
 function goStep(s) {
   const q = s.question;
   if (q?.live) return {button: 'close'};
+  if (s.suddenDeath?.status === 'skipped') return {button: 'next'};
   if (q && !q.revealed && !q.revealing && !$('reveal').disabled && q.type !== 'vote' && !s.board?.active) return {button: 'reveal'};
   return {button: 'next'};
 }
@@ -1454,7 +1502,9 @@ function renderTonight(s) {
   // Where the quiz is: joining, each round, the final scores.
   const rounds = library?.rounds.filter(r => r.questions.some(x => !x.tieBreaker)) || [], played = new Set(s.history.map(h => h.sourceId));
   const roundOf = id => rounds.findIndex(r => r.questions.some(x => x.id === id));
-  const now = s.settings.ended ? rounds.length + 1 : q ? roundOf(q.sourceId) + 1 : 0;
+  // Sudden Death belongs to the round it settles.
+  const here = q?.suddenDeath ? rounds.findIndex(r => r.id === s.suddenDeath?.roundId) : q ? roundOf(q.sourceId) : -1;
+  const now = s.settings.ended ? rounds.length + 1 : here + 1;
   const steps = [['Teams join', 0], ...rounds.map((r, i) => [r.title, i + 1]), ['Final scores', rounds.length + 1]];
   $('steps').replaceChildren(...steps.map(([label, i]) => {
     const li = element('li', label, i < now ? 'done' : i === now ? 'now' : '');
@@ -1503,7 +1553,7 @@ function renderTonight(s) {
     if (!s.teams.some(t => t.enabled)) $('roomTeams').append(element('li', 'No teams yet: they scan the code on the TV.', 'muted'));
   }
   // Up next: the rest of the current round (or the next one).
-  const current = rounds[Math.max(0, (q ? roundOf(q.sourceId) : rounds.findIndex(r => r.questions.some(x => !played.has(x.id)))))];
+  const current = rounds[Math.max(0, (q ? here : rounds.findIndex(r => r.questions.some(x => !played.has(x.id)))))];
   const upcoming = current ? current.questions.filter(x => !x.tieBreaker) : [];
   $('upNextPanel').querySelector('h2').textContent = current ? `Up next · ${current.title}` : 'Up next';
   $('upNext').replaceChildren(...upcoming.map(x => element('li', x.text, played.has(x.id) ? (x.id === q?.sourceId ? 'now' : 'played') : '')));

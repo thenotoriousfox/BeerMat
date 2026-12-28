@@ -11,6 +11,8 @@ func stepLabel(_ step: String?) -> String {
     case "recapAnswer": return t("Reveal the next secret answer")
     case "recapResults": return t("Show the round’s results")
     case "finish": return t("Finish quiz & reveal leaderboard")
+    case "suddenDeath": return t("Sudden Death: ask the tie-breaker")
+    case "suddenDeathSkip": return t("Skip Sudden Death")
     case "round": return t("Start next round")
     case "question": return t("Start next question")
     default: return t("Quiz finished")
@@ -107,6 +109,7 @@ struct DeckRunView: View {
     var body: some View {
         Text(d.title + (d.rehearsal ? " · " + t("Rehearsal") : "")).foregroundStyle(Brand.muted)
         if let q = d.question { DeckQuestionCard(d: d, q: q) }
+        if let sudden = d.suddenDeath { DeckSuddenCard(sudden: sudden) }
         if let recap = d.recap { DeckRecapCard(recap: recap) }
         if let r = d.nextRound { DeckRoundIntro(round: r) }
         BigButton(title: stepLabel(d.nextStep), enabled: d.canNext && !deck.busy) { if d.nextStep == "finish" { confirmFinish = true } else { deck.next() } }
@@ -125,6 +128,56 @@ struct DeckRunView: View {
             .alert(t("Go back"), isPresented: $confirmBack) {
                 Button(t("Go back"), role: .destructive) { deck.back() }; Button(t("Cancel"), role: .cancel) {}
             } message: { Text(t("{n} team(s) have answered; those answers are thrown away.", ["n": d.backAnswers])) }
+    }
+}
+
+/// Round-End Sudden Death: who's level for first place, how close each answer was, and its controls.
+struct DeckSuddenCard: View {
+    let sudden: DeckSuddenDeath
+    var body: some View {
+        if sudden.live {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(t("SUDDEN DEATH") + (sudden.round.isEmpty ? "" : " · " + sudden.round)).fontWeight(.bold).kerning(1.5).foregroundStyle(Brand.goldHi)
+                DeckSuddenLines(lines: sudden.lines { t($0, $1) })
+                DeckSuddenControls(sudden: sudden)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Brand.raised, in: RoundedRectangle(cornerRadius: 14))
+        } else {
+            DeckSuddenLines(lines: sudden.lines { t($0, $1) }).font(.footnote)
+        }
+    }
+}
+
+struct DeckSuddenLines: View {
+    let lines: [String]
+    var body: some View {
+        ForEach(lines.indices, id: \.self) { i in
+            let line: String = lines[i]
+            Text(line).foregroundStyle(line.hasPrefix("⚠") || line.hasPrefix("🏆") ? Brand.goldHi : Brand.text)
+        }
+    }
+}
+
+struct DeckSuddenControls: View {
+    @EnvironmentObject var deck: DeckModel
+    let sudden: DeckSuddenDeath
+    @State private var asking = ""
+    private var replaces: Bool { sudden.canReplace && ["answering", "won"].contains(sudden.status) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if sudden.canStart { Button(sudden.status == "ready" ? t("Ask the tie-breaker") : t("Ask another tie-breaker")) { deck.suddenDeath("start") } }
+            if sudden.canRetry { Button(t("Ask it again")) { deck.suddenDeath("retry") } }
+            if sudden.canReplace && sudden.status == "ready" { Button(t("Use a different one")) { deck.suddenDeath("replace") } }
+            if replaces { Button(t("Replace this tie-breaker")) { asking = "replace" } }
+            if sudden.canSkip { Button(t("Skip Sudden Death")) { asking = "skip" } }
+        }.buttonStyle(.bordered).disabled(deck.busy)
+            .alert(title, isPresented: Binding(get: { !asking.isEmpty }, set: { if !$0 { asking = "" } })) {
+                Button(title, role: .destructive) { [asking] in deck.suddenDeath(asking) }
+                Button(t("Cancel"), role: .cancel) {}
+            } message: { Text(warning) }
+    }
+    private var title: String { asking == "replace" ? t("Replace this tie-breaker") : t("Skip Sudden Death") }
+    private var warning: String {
+        asking == "replace" ? t("Replace this tie-breaker? Its answers are thrown away, and the point with them.") : t("Skip Sudden Death? Nobody wins the bonus point, and the quiz carries on.")
     }
 }
 
@@ -173,7 +226,7 @@ struct DeckQuestionCard: View {
             DeckRoundControls(d: d, q: q)
             DeckBingoCalls(calls: q.bingoCalls)
             if d.flyNeedsAnswer { DeckFlyAnswer().id(q.id) }
-            if let m = d.marking { DeckTeamAnswers(marking: m) }
+            if let m = d.marking { DeckTeamAnswers(marking: m, onePoint: q.suddenDeath) }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Brand.panel, in: RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -181,9 +234,10 @@ struct DeckQuestionCard: View {
 /// What each team answered, with its points; the quizmaster overrules a mark as soon as the team locks its answer in.
 struct DeckTeamAnswers: View {
     let marking: DeckMarking
+    var onePoint = false
     var body: some View {
         ForEach(marking.rows, id: \.team) { row in
-            DeckTeamAnswer(row: row, full: marking.full, closed: marking.canMark)
+            DeckTeamAnswer(row: row, full: marking.full, closed: marking.canMark, onePoint: onePoint)
         }
     }
 }
@@ -191,6 +245,7 @@ struct DeckTeamAnswers: View {
 struct DeckTeamAnswer: View {
     @EnvironmentObject var deck: DeckModel
     let row: DeckAnswer, full: Int, closed: Bool
+    var onePoint = false
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -199,7 +254,7 @@ struct DeckTeamAnswer: View {
                 Text(t("{n} pts", ["n": row.points])).foregroundStyle(row.points > 0 ? Brand.good : Brand.muted)
             }
             if row.answered { Text(row.answer.isEmpty ? "–" : row.answer) } else { Text(t(row.byHand ? "Marked by hand" : "No answer yet")).foregroundStyle(Brand.muted) }
-            if row.canMark { DeckMarkButtons(row: row, full: full) }
+            if row.canMark { DeckMarkButtons(row: row, full: full, onePoint: onePoint) }
             // Once answers close: the team's answer in the TV's spotlight.
             if closed && row.answered { Button(t("📺 Show on TV")) { deck.spotlight(row) }.buttonStyle(.bordered).controlSize(.small).disabled(deck.busy) }
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Brand.raised, in: RoundedRectangle(cornerRadius: 12))
@@ -209,12 +264,16 @@ struct DeckTeamAnswer: View {
 struct DeckMarkButtons: View {
     @EnvironmentObject var deck: DeckModel
     let row: DeckAnswer, full: Int
+    /// Sudden Death is worth its one point: right or wrong is all there is.
+    var onePoint = false
     var body: some View {
         HStack(spacing: 6) {
             Button("✓ " + t("Right")) { deck.mark(row, full) }
             Button("✗ " + t("Wrong")) { deck.mark(row, 0) }
-            Button("−1") { deck.mark(row, row.points - 1) }
-            Button("+1") { deck.mark(row, row.points + 1) }
+            if !onePoint {
+                Button("−1") { deck.mark(row, row.points - 1) }
+                Button("+1") { deck.mark(row, row.points + 1) }
+            }
         }.buttonStyle(.bordered).controlSize(.small).disabled(deck.busy)
     }
 }
@@ -226,7 +285,7 @@ struct DeckStatus: View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             Text(status).fontWeight(.semibold).foregroundStyle(q.open ? Brand.good : Brand.goldHi)
         }
-        Text(t("{n} of {total} teams answered", ["n": d.answered, "total": d.teams.count])).font(.footnote).foregroundStyle(Brand.muted)
+        Text(t("{n} of {total} teams answered", ["n": d.answered, "total": q.suddenDeath ? d.suddenDeath?.teams.count ?? 0 : d.teams.count])).font(.footnote).foregroundStyle(Brand.muted)
         if !q.revealed && !q.answer.isEmpty { Text(t("Answer: {answer}", ["answer": q.answer])).font(.footnote).foregroundStyle(Brand.faint) }
     }
     @State private var seen = Date()

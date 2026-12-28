@@ -150,6 +150,21 @@ TUNES = [
 ]
 
 
+# Round-End Sudden Death: a number question for each of the six rounds, and two spare.
+SUDDEN_DEATH = {'enabled': True, 'seconds': 30, 'questions': [
+    {'id': f'example-tie-{i}', 'text': text, 'answer': answer, **({'unit': unit} if unit else {}), **({'answerNote': note} if note else {})}
+    for i, (text, answer, unit, note) in enumerate([
+        ('How tall is the Eiffel Tower, to the tip of its aerials?', '330', 'metres', 'It grew by 6 metres in 2022, with a new aerial.'),
+        ('How many bones are there in a typical adult human body?', '206', 'bones', 'Babies are born with more; some join up as they grow.'),
+        ('How many chemical elements are in the periodic table?', '118', 'elements', 'The latest four were named in 2016.'),
+        ('How long is a marathon, in metres?', '42195', 'metres', ''),
+        ('How high is Ben Nevis, the UK’s highest mountain?', '1345', 'metres', ''),
+        ('How many seconds are there in a day of 24 hours?', '86400', 'seconds', '24 × 60 × 60.'),
+        ('How many Earth days does Mercury take to go round the Sun, to the nearest day?', '88', 'days', ''),
+        ('How many keys are there on a standard full-size piano?', '88', 'keys', '52 white and 36 black.'),
+    ], 1)]}
+
+
 def quiz(land_file):
     everest = on_map(86.925, 27.988)
     q = lambda n, **fields: {'id': f'example-q{n}', **fields}
@@ -224,7 +239,8 @@ def quiz(land_file):
         ]),
     ]
     return {'title': 'BeerMat Example Quiz',
-            'rounds': [{'id': f'example-round-{i}', 'title': f'Round {i} · {title}', 'questions': questions} for i, (title, questions) in enumerate(rounds, 1)]}
+            'rounds': [{'id': f'example-round-{i}', 'title': f'Round {i} · {title}', 'questions': questions} for i, (title, questions) in enumerate(rounds, 1)],
+            'suddenDeath': SUDDEN_DEATH}
 
 
 if __name__ == '__main__':

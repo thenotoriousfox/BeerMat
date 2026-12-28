@@ -146,7 +146,7 @@ ColumnLayout {
                     visible: !!q
                     Text { text: q ? q.round.toUpperCase() : ""; color: Theme.gold; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 2; Layout.fillWidth: true; elide: Text.ElideRight }
                     Pill { text: q ? q.type : ""; tone: Theme.teal }
-                    Pill { text: q ? `${q.points} ${q.points === 1 ? "point" : "points"}` : ""; tone: Theme.muted }
+                    Pill { text: !q ? "" : (live.view.raw || {}).suddenDeath ? "+1 bonus point" : `${q.points} ${q.points === 1 ? "point" : "points"}`; tone: Theme.muted }
                 }
                 Text {
                     Layout.fillWidth: true
@@ -241,6 +241,7 @@ ColumnLayout {
                 }
 
                 RoundControls { view: live.view; Layout.fillWidth: true }
+                SuddenDeathPanel { sudden: live.view.suddenDeath || ({}); Layout.fillWidth: true }
 
                 // The answers as they come in: each team's answer, and its points once marked.
                 Text {
@@ -321,7 +322,7 @@ ColumnLayout {
                                 text: !q ? "" : q.held ? `Ready to send · ${Math.ceil(remainingMs / 1000)}s once sent` : q.paused ? `Paused · ${Math.ceil(remainingMs / 1000)}s left` : q.open ? `${Math.ceil(remainingMs / 1000)}s remaining` : q.revealed ? "Answer revealed" : "Answers closed"
                                 color: q && q.open ? Theme.goldHi : Theme.muted; font.family: Theme.display; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true
                             }
-                            Text { text: `${view.answers || 0} of ${(view.teams || []).length} answered`; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold }
+                            Text { text: `${view.answers || 0} of ${(live.view.raw || {}).suddenDeath ? ((live.view.suddenDeath || {}).eligible || []).length : (view.teams || []).length} answered`; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold }
                         }
                         Rectangle {
                             Layout.fillWidth: true; implicitHeight: 8; radius: 4; color: Qt.rgba(1, 1, 1, 0.08)

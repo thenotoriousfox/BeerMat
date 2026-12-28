@@ -562,6 +562,55 @@ export function rankNearest(q, answers) {
   return ranked.map((a, i) => ({team: a.team, distance: a.distance, points: !a.over && i < q.places ? Math.round(q.points * (q.places - i) / q.places) : 0}));
 }
 
+// Round-End Sudden Death: whenever teams are level for first place at the end of a scored round, they (and nobody else)
+// answer a number question from the quiz's own pool, kept apart from its rounds; the closest wins one point.
+export const SUDDEN_DEATH_SECONDS = 30;
+// A pool question as it's played: a nearest-wins tie-breaker (so it's left out of the question counts and reports), with
+// no points of its own. The server marks who may answer it and awards the bonus point.
+export const suddenDeathQuestion = (q, seconds) => ({text: q.text, type: 'nearest', seconds, points: 0, answer: q.answer, answerNote: q.answerNote || '', tieBreaker: true, round: 'Sudden Death'});
+function validateSuddenDeath(input, id) {
+  requireValue(typeof input === 'object' && !Array.isArray(input), 'Sudden Death needs its settings and questions');
+  requireValue(input.enabled === undefined || typeof input.enabled === 'boolean', 'Sudden Death is on or off (enabled: true or false)');
+  const seconds = input.seconds ?? SUDDEN_DEATH_SECONDS, pool = input.questions ?? [];
+  requireValue(integer(seconds, 5, 7200), 'Sudden Death answer time must be 5–7,200 seconds');
+  requireValue(Array.isArray(pool) && pool.length <= 200, 'Sudden Death takes up to 200 tie-breakers');
+  const asked = new Set();
+  const questions = pool.map((item, i) => {
+    requireValue(item && typeof item === 'object', `Sudden Death tie-breaker ${i + 1} isn’t a question`);
+    const problem = message => `Sudden Death tie-breaker ${i + 1}: ${message}`;
+    requireValue(text(item.text, 1000), problem('the question must be 1–1,000 characters'));
+    requireValue(typeof item.answer === 'string' && numberPattern.test(item.answer.trim()), problem('the answer must be a plain number, such as 330 (its units go in unit)'));
+    requireValue(item.unit === undefined || item.unit === null || text(item.unit, 30, false), problem('the unit is up to 30 characters'));
+    requireValue(item.answerNote === undefined || item.answerNote === null || text(item.answerNote, 300, false), problem('the answer note must be up to 300 characters'));
+    requireValue(!asked.has(normalise(item.text)), problem('it’s in the list twice'));
+    asked.add(normalise(item.text));
+    const unit = item.unit?.trim(), answerNote = item.answerNote?.trim();
+    return {id: id(item.id), text: item.text.trim(), answer: item.answer.trim(), ...unit && {unit}, ...answerNote && {answerNote}};
+  });
+  return {enabled: input.enabled === true, seconds, questions};
+}
+// A round teams can score in (a vote or a tie-breaker scores nothing).
+const scoring = ['points', 'speedBonus', 'linkPoints', 'goWidePoints', 'fiftyPoints', 'penalty', 'passPenalty', 'agreePoints', 'reactionPoints'];
+export const scoredRound = round => round.questions.some(q => !q.tieBreaker && q.type !== 'vote' && scoring.some(k => q[k] > 0));
+// How many tie-breakers a quiz should have: one for each scored round and two in reserve.
+export function suddenDeathPool(library) {
+  const rounds = library.rounds.filter(scoredRound).length, count = library.suddenDeath?.questions.length || 0;
+  return {count, rounds, recommended: rounds + 2, short: !!library.suddenDeath?.enabled && count < rounds + 2};
+}
+// Who was closest, above or below alike. Whole millionths, so 0.2 and 0.4 are exactly as far from 0.3 as each other (a
+// floating-point distance isn't). `closest` has every team equally close; answering sooner doesn't matter.
+export function suddenDeathRanking(q, answers) {
+  const millionths = value => {
+    const [, sign, whole, part = ''] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
+    return BigInt(whole + part.padEnd(6, '0')) * (sign ? -1n : 1n);
+  };
+  const target = millionths(q.answer), ranked = answers.filter(a => typeof a.value === 'string' && numberPattern.test(a.value))
+    .map(a => {const d = millionths(a.value) - target; return {team: a.team, value: a.value, off: d < 0n ? -d : d};})
+    .sort((a, b) => a.off < b.off ? -1 : a.off > b.off ? 1 : 0)
+    .map(a => ({...a, distance: Number(a.off) / 1e6}));
+  return {ranked: ranked.map(({off, ...a}) => a), closest: ranked.filter(a => a.off === ranked[0].off).map(a => a.team)};
+}
+
 export function validateLibrary(input, mediaDir) {
   if (Array.isArray(input)) input = {title: 'Imported quiz', rounds: [{id: 'imported', title: 'Round 1', questions: input.map((q, i) => ({...q, id: `q-${i + 1}`}))}]};
   requireValue(input && text(input.title, 100) && Array.isArray(input.rounds) && input.rounds.length <= 60, 'Quiz needs a title and up to 60 rounds');
@@ -583,5 +632,6 @@ export function validateLibrary(input, mediaDir) {
     const intro = typeof round.intro === 'string' ? round.intro.trim() : '';
     return {id: roundId, title: round.title.trim(), questions, ...round.secret === true && {secret: true}, ...intro && {intro}};
   });
-  return {title: input.title.trim(), rounds};
+  const suddenDeath = input.suddenDeath === undefined || input.suddenDeath === null ? null : validateSuddenDeath(input.suddenDeath, id);
+  return {title: input.title.trim(), rounds, ...suddenDeath && {suddenDeath}};
 }

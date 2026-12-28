@@ -23,7 +23,7 @@ import {createUpdates} from './updates.js';
 import {createSimulator, cleanOptions, fastSeconds} from './rehearsal.js';
 import {audioLength} from './audio-length.js';
 import {RELAY_ROUTES} from '../shared/relay-routes.js';
-import {numberPattern, QuizError, requireValue, types as questionTypes, validateQuestion, validateLibrary, answerValue, isCorrect, basePoints, rankNearest, autoMarked, speedBonusOf, soundSlots, audioPath, hostDriven, isBingo, bingoStages, stagePoints, bingoCard, musicCard, bingoLines, bingoNeeded, snakeGrid, shuffleTiles, mediaPattern, sheetPoints, spotifyTrack, cluePoints} from './model.js';
+import {numberPattern, QuizError, requireValue, types as questionTypes, validateQuestion, validateLibrary, answerValue, isCorrect, basePoints, rankNearest, autoMarked, speedBonusOf, soundSlots, audioPath, hostDriven, isBingo, bingoStages, stagePoints, bingoCard, musicCard, bingoLines, bingoNeeded, snakeGrid, shuffleTiles, mediaPattern, sheetPoints, spotifyTrack, cluePoints, suddenDeathQuestion, suddenDeathRanking, suddenDeathPool, scoredRound} from './model.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), web = path.join(root, 'web');
 const token = () => randomBytes(24).toString('hex');
@@ -355,7 +355,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   const liveTeams = () => new Set([...streams].map(s => s.team).filter(Boolean));
   const ticker = setInterval(() => {
     // Expiry is time-driven, so announce it as soon as it happens.
-    const q = latest(), state = (q ? `${q.id}:${pending(q)}:${accepting(q)}:${q.agree_deadline > now()}:${revealedNow(q)}:${q.held ? '' : dataOf(q).type === 'clues' ? cluesShown(q) : ''}` : '') + ':' + tvView();
+    const q = latest(), state = (q ? `${q.id}:${pending(q)}:${accepting(q)}:${q.agree_deadline > now()}:${revealedNow(q)}:${q.held ? '' : dataOf(q).type === 'clues' ? cluesShown(q) : ''}:${publicSuddenDeath()?.status}` : '') + ':' + tvView();
     if (state !== lastPending) {lastPending = state; if (q) settle(q); notify();}
     if (++ticks % 60 === 0) for (const stream of streams) stream.ping();
   }, 250);
@@ -445,7 +445,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   function publicQuestion(q, host = false, teamId = null) {
     if (!q) return null;
     const data = dataOf(q);
-    const {answer, aliases, itemAnswers, itemAliases, answerNote, correct, target, targets, clues, accepted, pairs, sorting, linkGroups, survey, clips, targetClip, songs, snake, tiles, clip, ...safe} = data;
+    const {answer, aliases, itemAnswers, itemAliases, answerNote, correct, target, targets, clues, accepted, pairs, sorting, linkGroups, survey, clips, targetClip, songs, snake, tiles, clip, eligible, after, voided, ...safe} = data;
     // Sequence items are shown shuffled; the stored order is the answer.
     const result = {...safe, id: q.id, deadline: q.deadline, open: accepting(q), live: pending(q), paused: pending(q) && q.paused_ms !== null,
       remaining: q.paused_ms ?? Math.max(0, q.deadline - now()), revealed: revealedNow(q) && (host || !secretQuestion(q)), revealing: !!q.revealed && !revealedNow(q) && (host || !secretQuestion(q)), buzz: buzzState(q, data, teamId), bingo: bingoState(q, data, teamId, host), clipGame: clipState(q, data, teamId)};
@@ -477,6 +477,8 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     // A team that took the 50/50 sees which choices it took away.
     if (teamId && data.fiftyFifty && one('SELECT 1 FROM fifty WHERE team=? AND question=?', teamId, q.id)) result.fiftyRemoved = fiftyRemoved(data, teamId, q.id);
     if (q.held) result.held = true;
+    // Sudden Death: only the teams level for first place answer. The rest watch (never open to them, on any client).
+    if (data.suddenDeath && teamId && !eligible.includes(teamId)) Object.assign(result, {spectator: true, open: false});
     if (data.type === 'musicbingo' && data.reactions) result.reactionTable = reactionTable(q);
     if (!host) {
       // Waiting for Send: the TV and phones get nothing to read ahead while the quizmaster reads it out; it all appears,
@@ -497,7 +499,8 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     // A tie-breaker scores nothing, so its reveal lists every answer, closest first.
     if (data.tieBreaker) {
       const answers = rows('SELECT a.team,a.value,a.submitted,t.name FROM answers a JOIN teams t ON t.id=a.team WHERE a.question=? AND a.submitted IS NOT NULL AND t.enabled=1', q.id), byTeam = new Map(answers.map(a => [a.team, a]));
-      return rankNearest(data, answers).map(r => {const a = byTeam.get(r.team); return {name: a.name, points: null, ms: Math.max(0, a.submitted - q.opened - lateness(q, a.team)), answer: a.value};});
+      const bonus = data.suddenDeath ? suddenDeathWinner(q)?.id : null;
+      return rankNearest(data, answers).map(r => {const a = byTeam.get(r.team); return {name: a.name, points: a.team === bonus ? 1 : null, ms: Math.max(0, a.submitted - q.opened - lateness(q, a.team)), answer: a.value};});
     }
     const shown = settings().showScores, nearest = data.type === 'nearest';
     return rows('SELECT a.team,a.points,a.submitted,a.value,t.name FROM answers a JOIN teams t ON t.id=a.team WHERE a.question=? AND a.points>0 AND t.enabled=1', q.id)
@@ -510,6 +513,11 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   function firstPlace(q, data) {
     const nearest = data.type === 'nearest';
     if (!nearest && !data.fastestFingers) return null;
+    // Sudden Death: whoever has the bonus point (nobody while teams are equally close).
+    if (data.suddenDeath) {
+      const best = suddenDeathWinner(q), a = best && one('SELECT value,submitted FROM answers WHERE team=? AND question=?', best.id, q.id);
+      return best ? {kind: 'suddenDeath', name: best.name, sound: best.sound, photo: publicPhoto(best), ms: a.submitted === null ? null : Math.max(0, a.submitted - q.opened - lateness(q, best.id)), answer: a.submitted === null ? '' : a.value} : null;
+    }
     // A tie-breaker scores nothing: the closest answer wins it.
     if (data.tieBreaker) {
       const answers = rows('SELECT a.team,a.value,a.submitted,t.name,t.sound,t.photo,t.photo_status FROM answers a JOIN teams t ON t.id=a.team WHERE a.question=? AND a.submitted IS NOT NULL AND t.enabled=1', q.id);
@@ -538,18 +546,18 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   // are worked out once per change (dataVersion) and reused for up to a second (connected and the round trip go by the
   // clock). Callers don't change the rows they get.
   let scoresCache = null;
-  function scores(includeDisabled = false) {
-    const key = `${dataVersion}:${includeDisabled}`;
+  function scores(includeDisabled = false, without = 0) {
+    const key = `${dataVersion}:${includeDisabled}:${without}`;
     if (scoresCache?.key === key && now() - scoresCache.at < 1000 && now() >= scoresCache.at) return scoresCache.teams;
-    const teams = workOutScores(includeDisabled);
+    const teams = workOutScores(includeDisabled, without);
     scoresCache = {key, at: now(), teams};
     return teams;
   }
-  function workOutScores(includeDisabled) {
+  function workOutScores(includeDisabled, without) {
     const live = liveTeams();
     const teams = rows(`SELECT id,name,seen,enabled,waiting,sound,photo,photo_status,note,grp,table_no,rtt,rtt_at,
-      COALESCE((SELECT SUM(a.points) FROM answers a JOIN questions q ON a.question=q.id WHERE a.team=teams.id AND (q.closed=1 OR q.settled=1)),0)
-      +COALESCE((SELECT SUM(points) FROM adjustments WHERE team=teams.id),0) score FROM teams WHERE kind<>'device' ${includeDisabled ? '' : 'AND enabled=1 AND waiting=0'} ORDER BY score DESC,name`);
+      COALESCE((SELECT SUM(a.points) FROM answers a JOIN questions q ON a.question=q.id WHERE a.team=teams.id AND (q.closed=1 OR q.settled=1) AND q.id<>?),0)
+      +COALESCE((SELECT SUM(points) FROM adjustments WHERE team=teams.id),0) score FROM teams WHERE kind<>'device' ${includeDisabled ? '' : 'AND enabled=1 AND waiting=0'} ORDER BY score DESC,name`, without);
     // Teams level on points are split by the latest tie-breaker once it has closed: closest first, then the quicker
     // answer; teams that didn't answer it stay level with each other, behind those that did.
     const tie = tieOrder();
@@ -564,7 +572,8 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   // Teams level for first place once every saved question but the tie-breakers has been played (and nothing is live):
   // the desk offers the first unplayed tie-breaker. Null when there is no tie for first, or the quiz isn't over yet.
   function tieForFirst() {
-    const q = latest(); if (!q || pending(q)) return null;
+    // Sudden Death settles its own ties, from its own questions.
+    const q = latest(); if (!q || pending(q) || suddenDeath()?.blocking) return null;
     const all = library().rounds.flatMap(r => r.questions), played = new Set(rows('SELECT data FROM questions').map(p => dataOf(p).sourceId).filter(Boolean));
     if (all.some(x => !x.tieBreaker && !played.has(x.id))) return null;
     const top = scores().filter(t => t.rank === 1);
@@ -573,7 +582,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     return {teams: top.map(t => t.name), points: top[0].score, breaker: breaker ? {id: breaker.id, text: breaker.text} : null};
   }
   function tieOrder() {
-    const q = rows('SELECT * FROM questions WHERE closed=1 OR settled=1 ORDER BY id DESC').find(q => dataOf(q).tieBreaker);
+    const q = rows('SELECT * FROM questions WHERE closed=1 OR settled=1 ORDER BY id DESC').find(q => dataOf(q).tieBreaker && !dataOf(q).suddenDeath);
     if (!q) return null;
     const ranked = rankNearest(dataOf(q), rows('SELECT team,value,submitted FROM answers WHERE question=? AND submitted IS NOT NULL', q.id));
     return new Map(ranked.map((r, i) => [r.team, i]));
@@ -590,8 +599,8 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     // with a full room that was 250 database reads a refresh.
     const s = settings(), shown = s.showScores || s.ended, photos = s.teamPhotos;
     // After a closest-wins answer is revealed, the board shows what each team put until the next question.
-    const q = latest(), put = q && revealedNow(q) && dataOf(q).type === 'nearest' ? new Map(rows('SELECT team,value FROM answers WHERE question=? AND submitted IS NOT NULL', q.id).map(a => [a.team, a.value])) : null;
-    return s.leaderboardVisible && !secretRound() ? scores().map(({seen, connected, enabled, waiting, photo, photo_status, note, grp, table_no, rtt, rtt_at, ...t}) => ({...t, score: shown ? t.score : null, photo: photos && photo_status === 'approved' ? photo : null, ...grp && {group: grp}, ...put && {answer: put.get(t.id) ?? null}})) : [];
+    const q = latest(), put = q && revealedNow(q) && dataOf(q).type === 'nearest' && !dataOf(q).suddenDeath ? new Map(rows('SELECT team,value FROM answers WHERE question=? AND submitted IS NOT NULL', q.id).map(a => [a.team, a.value])) : null;
+    return s.leaderboardVisible && !secretRound() ? scores(false, unrevealedBonus(q)).map(({seen, connected, enabled, waiting, photo, photo_status, note, grp, table_no, rtt, rtt_at, ...t}) => ({...t, score: shown ? t.score : null, photo: photos && photo_status === 'approved' ? photo : null, ...grp && {group: grp}, ...put && {answer: put.get(t.id) ?? null}})) : [];
   }
   // Team groups on the TV (groupBoard): each group's average score, so groups of different sizes compare fairly.
   function groupScores(board = publicScores()) {
@@ -607,7 +616,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   function teamStats() {
     const stats = {};
     for (const row of rows(`SELECT a.team, COUNT(*) answered, SUM(a.points>0) scored, MIN(CASE WHEN a.points>0 THEN a.submitted-q.opened END) fastest
-      FROM answers a JOIN questions q ON q.id=a.question WHERE a.submitted IS NOT NULL GROUP BY a.team`)) stats[row.team] = {answered: row.answered, scored: row.scored, fastest: row.fastest};
+      FROM answers a JOIN questions q ON q.id=a.question WHERE a.submitted IS NOT NULL AND json_extract(q.data,'$.suddenDeath') IS NULL GROUP BY a.team`)) stats[row.team] = {answered: row.answered, scored: row.scored, fastest: row.fastest};
     return stats;
   }
   // Automatic TV: join screen before the first question, the question while it runs and after it closes,
@@ -644,7 +653,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   const slides = () => getMeta('slides', []);
   function slidesDue(reveal) {
     const s = settings(), q = latest();
-    if (!s.slidesAuto || !slides().length || !q || pending(q) || s.ended || !roundOver(q)) return false;
+    if (!s.slidesAuto || !slides().length || !q || pending(q) || s.ended || !roundOver(q) || suddenDeath()?.blocking) return false;
     if (reveal) return reveal.done && !!getMeta('board', null)?.doneAt && now() - getMeta('board', null).doneAt > 20000;
     return now() - (q.closed_at || q.deadline) > 60000;
   }
@@ -656,7 +665,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   function boardReveal() {
     const q = latest(), b = getMeta('board', null);
     if (!b || !q || b.question !== q.id || pending(q)) return null;
-    const teams = scores(), others = teams.filter(t => t.rank > 2), seconds = teams.some(t => t.rank === 2);
+    const teams = scores(false, unrevealedBonus(q)), others = teams.filter(t => t.rank > 2), seconds = teams.some(t => t.rank === 2);
     const rest = others.length, k = b.shown, done = k > rest + (seconds ? 1 : 0);
     const shown = new Set(others.slice(others.length - Math.min(k, rest)).map(t => t.id));
     const hidden = done ? [] : teams.filter(t => t.rank === 1 ? k <= rest : t.rank === 2 ? k <= rest + 1 : !shown.has(t.id)).map(t => t.name);
@@ -667,7 +676,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   function boardStep() {
     const q = latest(), reveal = boardReveal(), visible = publicScores().length > 0;
     const played = new Set(rows('SELECT data FROM questions').map(p => dataOf(p).sourceId)), more = library().rounds.some(r => r.questions.some(x => !x.tieBreaker && !played.has(x.id)));
-    return {...reveal, active: !!reveal, canShow: !reveal && !!q && !pending(q) && roundOver(q) && more && visible && !settings().ended, roundOver: !!q && !pending(q) && roundOver(q)};
+    return {...reveal, active: !!reveal, canShow: !reveal && !!q && !pending(q) && roundOver(q) && more && visible && !settings().ended && !suddenDeath()?.blocking, roundOver: !!q && !pending(q) && roundOver(q)};
   }
   // The desk's Back button: the step Next took last, undone, newest first. It says what it will do so the desk can
   // label the button, and how many answers taking back a started question would throw away (the desk asks first).
@@ -677,6 +686,8 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     if (b && b.question === q.id && !pending(q)) return b.shown > 0 ? {kind: 'board', label: 'Hide the last position revealed'} : {kind: 'leaderboard', label: 'Take the leaderboard off the TV'};
     const r = recapState();
     if (r) return r.shown > 0 ? {kind: 'recap', label: r.done ? 'Back to the last secret answer' : 'Back to the previous secret answer'} : {kind: 'recapOff', label: 'Take the secret round off the TV'};
+    if (getMeta('suddenDeathSkipped', null) === q.id) return {kind: 'suddenDeathSkip', label: 'Go back to Sudden Death'};
+    if (dataOf(q).voided) return null;
     if (q.revealed) return {kind: 'reveal', label: 'Hide the answer again'};
     if (!pending(q)) return {kind: 'close', label: 'Reopen answers'};
     return {kind: 'start', label: 'Take back this question', answers: one('SELECT COUNT(*) n FROM answers WHERE question=?', q.id).n};
@@ -686,12 +697,15 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     else if (step.kind === 'leaderboard') run("DELETE FROM metadata WHERE key='board'");
     else if (step.kind === 'recap') {const r = getMeta('recap', null); setMeta('recap', {...r, shown: r.shown - 1});}
     else if (step.kind === 'recapOff') run("DELETE FROM metadata WHERE key='recap'");
+    else if (step.kind === 'suddenDeathSkip') run("DELETE FROM metadata WHERE key='suddenDeathSkipped'");
     else if (step.kind === 'reveal') run('UPDATE questions SET revealed=0,revealed_at=NULL WHERE id=?', q.id);
     else if (step.kind === 'close') {
       // The time that was left when answers closed (at least 15 s), and close-time scoring undone (settle redoes it):
       // nearest wins is ranked afresh anyway; the fixed speed bonus was added, so it comes off again.
       const data = dataOf(q), left = q.closed_at && q.closed_at < q.deadline ? q.deadline - q.closed_at : 0;
       transaction(() => {
+        // Sudden Death is worked out afresh at the next close; a mark given by hand to a team that hadn't answered goes.
+        if (data.suddenDeath) {run('DELETE FROM answers WHERE question=? AND submitted IS NULL', q.id); run('UPDATE answers SET points=0 WHERE question=?', q.id);}
         if (q.settled) for (const team of speedBonusTeams(q, data)) run('UPDATE answers SET points=points-? WHERE team=? AND question=?', speedBonusOf(data), team, q.id);
         run('UPDATE questions SET closed=0,closed_at=NULL,settled=0,paused_ms=NULL,deadline=? WHERE id=?', now() + Math.max(15000, left), q.id);
       });
@@ -706,10 +720,178 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   }
   // A saved question ends its round when every question in that round has been played.
   function roundOver(q) {
-    const id = dataOf(q).sourceId, round = id && library().rounds.find(r => r.questions.some(x => x.id === id));
+    // Sudden Death belongs to the round it settles.
+    if (dataOf(q).suddenDeath) q = questionById(dataOf(q).after);
+    const id = q && dataOf(q).sourceId, round = id && library().rounds.find(r => r.questions.some(x => x.id === id));
     if (!round) return false;
     const played = new Set(rows('SELECT data FROM questions').map(p => dataOf(p).sourceId));
     return round.questions.every(x => played.has(x.id));
+  }
+  // ---- Round-End Sudden Death (the quiz's optional suddenDeath: see model.js) ----
+  // Once a scored round's last question is closed and scored, teams level on points for first place play a tie-breaker
+  // from the quiz's own pool. It's a question like any other (questions, answers), so its clock, drafts, reveal, marking
+  // and recovery after a restart are the usual ones. Its row also has {suddenDeath, eligible: the only teams that may
+  // answer, after: the round's last question, voided: taken out of play}, and the bonus is its winner's one point on
+  // it: one row, so it can't be given twice. Everything here is worked out from those rows, except which question the
+  // quizmaster picked, which one was skipped, and the pool questions already presented (kept if a question is taken back).
+  //   ready: teams are level · answering · closed: answers in, not shown yet · won · tied: equally close · none: nobody
+  //   won (no answers, or replaced) · skipped · over: a correction or a team leaving settled it. `blocking` holds up the quiz until it's settled.
+  const usedTieBreakers = () => new Set([...getMeta('suddenDeathUsed', []), ...rows('SELECT data FROM questions').map(p => dataOf(p)).filter(d => d.suddenDeath).map(d => d.sourceId)]);
+  const unusedTieBreakers = () => {const used = usedTieBreakers(); return (library().suddenDeath?.questions || []).filter(x => !used.has(x.id));};
+  // The bonus isn't on any public board until the TV has revealed the winner (or the quizmaster shows the leaderboard).
+  const unrevealedBonus = q => q && dataOf(q).suddenDeath && !revealedNow(q) && !settings().ended && getMeta('board', null)?.question !== q.id ? q.id : 0;
+  const suddenDeathWinner = q => one("SELECT t.id,t.name,t.sound,t.photo,t.photo_status FROM answers a JOIN teams t ON t.id=a.team WHERE a.question=? AND a.points>0", q.id) || null;
+  const suddenDeathAnswers = q => suddenDeathRanking(dataOf(q), rows('SELECT a.team,a.value FROM answers a JOIN teams t ON t.id=a.team WHERE a.question=? AND a.submitted IS NOT NULL AND t.enabled=1', q.id));
+  function suddenDeath() {
+    const q = latest(), pool = library().suddenDeath;
+    if (!q || settings().ended) return null;
+    const data = dataOf(q), playing = !!data.suddenDeath, after = playing ? data.after : q.id;
+    if (!playing && (!pool?.enabled || pending(q) || !(q.closed || q.settled) || data.tieBreaker)) return null;
+    const last = playing ? questionById(after) : q, source = last && dataOf(last).sourceId, round = library().rounds.find(r => r.questions.some(x => x.id === source));
+    if (!playing) {
+      const played = new Set(rows('SELECT data FROM questions').map(p => dataOf(p).sourceId));
+      if (!round || !scoredRound(round) || !round.questions.every(x => x.tieBreaker || played.has(x.id))) return null;
+    }
+    // Level on points: an ordinary tie-breaker's order doesn't settle this.
+    const board = scores(), best = board.length ? Math.max(...board.map(t => t.score)) : 0, level = board.filter(t => t.score === best).map(t => t.id);
+    const out = {round: round?.title || dataOf(last || q).round || '', roundId: round?.id || null, after, question: playing ? q.id : null, blocking: true};
+    const settle = (status, teams) => {
+      // Skipped by the quizmaster, or no longer a tie (a mark corrected, a team gone): the quiz goes on.
+      if (getMeta('suddenDeathSkipped', null) === q.id) return {...out, status: 'skipped', teams, blocking: false};
+      if (teams.length < 2) return playing ? {...out, status: 'over', teams, blocking: false} : null;
+      return {...out, status, teams, blocking: !playing || !!pool?.enabled};
+    };
+    if (!playing) return settle('ready', level);
+    if (pending(q) || !(q.closed || q.settled)) return {...out, status: 'answering', teams: data.eligible};
+    const still = teams => teams.filter(t => level.includes(t));
+    if (data.voided) return settle('none', still(data.eligible));
+    if (suddenDeathWinner(q)) return {...out, status: 'won', teams: data.eligible, blocking: false};
+    const {closest} = suddenDeathAnswers(q);
+    return closest.length > 1 && still(closest).length > 1 ? settle('tied', still(closest)) : settle('none', still(data.eligible));
+  }
+  // The next tie-breaker: the quizmaster's pick, or the first not used yet.
+  const nextTieBreaker = () => {const left = unusedTieBreakers(); return left.find(x => x.id === getMeta('suddenDeathPick', null)) || left[0] || null;};
+  const teamNames = ids => ids.map(id => one('SELECT id,name,photo,photo_status FROM teams WHERE id=?', id)).filter(Boolean).map(t => ({id: t.id, name: t.name, photo: publicPhoto(t)}));
+  // Answers in the round only the quizmaster can mark (typed with no answer saved, a sheet's blank keys) and hasn't.
+  function unmarkedAnswers(after) {
+    const source = dataOf(questionById(after)).sourceId, round = library().rounds.find(r => r.questions.some(x => x.id === source)); if (!round) return 0;
+    const ids = new Set(round.questions.map(x => x.id));
+    return rows('SELECT * FROM questions').filter(q => ids.has(dataOf(q).sourceId)).reduce((n, q) => {
+      const data = dataOf(q), byHand = data.type === 'sheet' ? data.itemAnswers.some(a => !a) : !hostDriven(data.type) && !['vote', 'nearest'].includes(data.type) && !autoMarked(data);
+      const marked = markedByHand(q);
+      return n + (byHand ? rows('SELECT team FROM answers WHERE question=? AND submitted IS NOT NULL', q.id).filter(a => !marked.has(a.team)).length : 0);
+    }, 0);
+  }
+  // What the TV and phones get: null until there's something to show. The round's last answer keeps the TV for
+  // a few seconds before the tie is announced, and nothing about the answers is sent until they are revealed.
+  const SUDDEN_DEATH_WAIT_MS = 8000;
+  function publicSuddenDeath() {
+    const sd = suddenDeath(), q = latest();
+    if (!sd || ['skipped', 'over'].includes(sd.status)) return null;
+    if (!sd.question && !(secretQuestion(q) ? recapState()?.done : revealedNow(q) && now() - q.revealed_at >= SUDDEN_DEATH_WAIT_MS)) return null;
+    // Replaced: its answers are never shown.
+    const data = dataOf(q), voided = !!data.voided;
+    const shown = !!sd.question && !voided && revealedNow(q), status = !sd.question || voided ? 'ready' : sd.status === 'answering' || shown ? sd.status : 'closed';
+    const out = {status, round: sd.round, teams: teamNames(sd.question && !voided ? data.eligible : sd.teams), question: voided ? null : sd.question, unit: data.suddenDeath && data.unit || '',
+      answered: sd.question && !voided ? one('SELECT COUNT(*) n FROM answers WHERE question=? AND submitted IS NOT NULL', q.id).n : 0};
+    if (!shown) return out;
+    const names = new Map(out.teams.map(t => [t.id, t.name])), winner = suddenDeathWinner(q);
+    return {...out, winner: winner && {id: winner.id, name: winner.name, sound: winner.sound, photo: publicPhoto(winner), points: 1},
+      tied: sd.status === 'tied' ? teamNames(sd.teams).map(t => t.name) : [], answers: suddenDeathAnswers(q).ranked.map(a => ({team: a.team, name: names.get(a.team) || '', answer: a.value, distance: a.distance}))};
+  }
+  // The desks' view: everything above whatever the TV shows, with the pool and what the quizmaster may do.
+  function deskSuddenDeath() {
+    const pool = library().suddenDeath, sd = suddenDeath(), q = latest();
+    if (!pool && !sd) return null;
+    const count = suddenDeathPool(library()), left = unusedTieBreakers(), next = nextTieBreaker();
+    const out = {enabled: !!pool?.enabled, seconds: pool?.seconds || 30, pool: {...count, unused: left.length}, status: null, blocking: false, teams: [], question: null, next: next && {id: next.id, text: next.text, answer: next.answer, unit: next.unit || ''},
+      answers: [], winner: null, can: {start: false, replace: false, retry: false, skip: false}, exhausted: !!pool && !left.length};
+    if (!sd) return out;
+    const data = dataOf(q), closed = !!sd.question && sd.status !== 'answering';
+    const names = new Map(rows('SELECT id,name FROM teams').map(t => [t.id, t.name])), winner = sd.question ? suddenDeathWinner(q) : null, submitted = sd.question ? one('SELECT COUNT(*) n FROM answers WHERE question=? AND submitted IS NOT NULL', q.id).n : 0;
+    return {...out, status: sd.status, blocking: sd.blocking, round: sd.round, roundId: sd.roundId, unmarked: sd.status === 'ready' ? unmarkedAnswers(sd.after) : 0, teams: sd.teams.map(id => ({id, name: names.get(id) || ''})),
+      question: sd.question ? {id: q.id, text: data.text, answer: data.answer, unit: data.unit || '', voided: !!data.voided, revealed: revealedNow(q)} : null,
+      eligible: sd.question ? data.eligible.map(id => ({id, name: names.get(id) || '', answered: !!one('SELECT 1 FROM answers WHERE team=? AND question=? AND submitted IS NOT NULL', id, q.id)})) : [],
+      // Answers and how far out they were, once answering closes.
+      answers: closed && !data.voided ? suddenDeathAnswers(q).ranked.map(a => ({...a, name: names.get(a.team) || '', points: a.team === winner?.id ? 1 : 0})) : [],
+      winner: closed && winner ? {id: winner.id, name: winner.name, points: 1} : null,
+      can: {start: sd.blocking && ['ready', 'tied', 'none'].includes(sd.status) && left.length > 0, replace: sd.question ? sd.status !== 'over' && left.length > 0 && !data.voided && sd.status !== 'skipped' : left.length > 1 && sd.blocking,
+        retry: sd.status === 'none' && sd.blocking && canRetry(q), skip: sd.blocking}};
+  }
+  // Asked again only while nobody has answered it or seen its answer.
+  const canRetry = q => !q.revealed && !one('SELECT 1 FROM answers WHERE question=?', q.id);
+  // Everything that moves the quiz on waits for Sudden Death to be settled or skipped.
+  function settledFirst() {
+    const q = latest(); if (q && !pending(q)) settle(q);
+    requireValue(!suddenDeath()?.blocking, 'Sudden Death isn’t settled: play the tie-breaker, or skip it', 409);
+  }
+  function voidSuddenDeath(q) {
+    run('UPDATE answers SET points=0 WHERE question=?', q.id);
+    run('UPDATE questions SET data=? WHERE id=?', JSON.stringify({...dataOf(q), voided: true}), q.id);
+    closeQuestion(questionById(q.id));
+  }
+  function startSuddenDeath(teams) {
+    const q = latest(), sd = suddenDeath(), chosen = nextTieBreaker();
+    requireValue(chosen, 'Every tie-breaker has been used. Add more in Quizzes, or skip Sudden Death.', 409);
+    requireValue(!one("SELECT 1 FROM var_checks WHERE status='pending'"), 'Rule on the VAR Check first: it could change the scores', 409);
+    const opened = openQuestion(suddenDeathQuestion(chosen, library().suddenDeath.seconds), chosen.id, {suddenDeath: true, eligible: teams, after: sd.after ?? q.id, ...chosen.unit && {unit: chosen.unit}});
+    setMeta('suddenDeathUsed', [...new Set([...getMeta('suddenDeathUsed', []), chosen.id])]); setMeta('suddenDeathPick', null); setMeta('suddenDeathSkipped', null);
+    return opened;
+  }
+  function suddenDeathAction(body) {
+    requireValue(['start', 'replace', 'retry', 'skip'].includes(body.action), 'Unknown Sudden Death action');
+    // The question the desk was showing, so a repeated press or a second desk can't act on the next one.
+    requireValue(body.expectedQuestion === (latest()?.id || null), 'Current question changed; refresh before controlling Sudden Death', 409);
+    const q = latest(); if (q && !pending(q)) settle(q);
+    const sd = suddenDeath(); requireValue(sd, 'No teams are level for first place', 409);
+    return transaction(() => {
+      if (body.action === 'start') {
+        requireValue(sd.blocking && ['ready', 'tied', 'none'].includes(sd.status), sd.status === 'answering' ? 'Sudden Death is already being played' : 'Sudden Death is settled', 409);
+        return startSuddenDeath(sd.teams);
+      }
+      if (body.action === 'skip') {
+        requireValue(sd.blocking, 'Sudden Death is settled', 409);
+        if (sd.question && !dataOf(q).voided && sd.status === 'answering') voidSuddenDeath(q);
+        setMeta('suddenDeathSkipped', q.id); return {ok: true};
+      }
+      if (body.action === 'retry') {
+        requireValue(sd.status === 'none' && sd.blocking && canRetry(q), 'Only a tie-breaker nobody answered, with its answer not shown, can be asked again', 409);
+        const {voided, ...data} = dataOf(q), ms = data.seconds * 1000;
+        run('DELETE FROM deliveries WHERE question=?', q.id); run('DELETE FROM drafts WHERE question=?', q.id);
+        run('UPDATE questions SET data=?,opened=?,deadline=?,closed=0,closed_at=NULL,settled=0,paused_ms=NULL,held=0 WHERE id=?', JSON.stringify(data), now(), now() + ms, q.id);
+        return {ok: true, id: q.id};
+      }
+      // Replace: before it starts, the next question in the pool is picked instead (none is used up); once asked, that
+      // question goes out of play, its bonus with it, and the same teams get another.
+      const left = unusedTieBreakers();
+      if (!sd.question) {
+        requireValue(left.length > 1, 'There’s no other unused tie-breaker', 409);
+        setMeta('suddenDeathPick', left[(left.findIndex(x => x.id === nextTieBreaker().id) + 1) % left.length].id); return {ok: true};
+      }
+      requireValue(left.length, 'Every tie-breaker has been used. Add more in Quizzes, or skip Sudden Death.', 409);
+      requireValue(!dataOf(q).voided && sd.status !== 'skipped' && sd.status !== 'over', 'Sudden Death is settled', 409);
+      const teams = dataOf(q).eligible.filter(id => one('SELECT 1 FROM teams WHERE id=? AND enabled=1', id));
+      requireValue(teams.length > 1, 'Only one of those teams is still playing', 409);
+      voidSuddenDeath(q);
+      return startSuddenDeath(teams);
+    });
+  }
+  // The quizmaster corrects the result with the usual marking: 1 gives a team the bonus (taking it from whoever had it),
+  // 0 takes it away.
+  function markSuddenDeath(q, team, points) {
+    const data = dataOf(q);
+    requireValue(!pending(q), 'Close question before marking', 409);
+    requireValue(points === 0 || points === 1, 'Sudden Death is worth one point: mark 1 or 0');
+    requireValue(data.eligible.includes(team), 'Only the teams in Sudden Death can win its point', 409);
+    requireValue(!data.voided, 'That tie-breaker was taken out of play', 409);
+    const holder = suddenDeathWinner(q)?.id, log = (id, from, to) => run('INSERT INTO marking_log(team,question,previous_points,new_points,marks,changed) VALUES(?,?,?,?,NULL,?)', id, q.id, from, to, now());
+    transaction(() => {
+      settle(q);
+      if (points && holder && holder !== team) {run('UPDATE answers SET points=0 WHERE team=? AND question=?', holder, q.id); log(holder, 1, 0);}
+      const previous = one('SELECT points FROM answers WHERE team=? AND question=?', team, q.id);
+      run(`INSERT INTO answers(team,question,value,points,submitted) VALUES(?,?,'(host marked)',?,NULL) ON CONFLICT(team,question) DO UPDATE SET points=excluded.points`, team, q.id, points);
+      log(team, previous?.points ?? null, points);
+    });
   }
   // A secret round's recap, once its last question is closed: the desk's Next goes back through its questions one at
   // a time, the TV showing each with its answer and how every team did (✓ with the points it scored, ✗ with the points
@@ -863,7 +1045,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     if (!options) {if (simulator) {simulator.stop(); simulator = null;} return;}
     if (!simulator && server.listening) {
       simulator = createSimulator({port: server.address().port, joinToken: simToken, options,
-        privateQuestion: () => {const q = latest(); return q ? {...dataOf(q), id: q.id, deadline: q.deadline, open: accepting(q)} : null;},
+        privateQuestion: () => {const q = latest(); const data = q && dataOf(q); return q ? {...data, id: q.id, deadline: q.deadline, open: accepting(q), ...data.eligible && {players: teamNames(data.eligible).map(t => t.name)}} : null;},
         log: entry => {rehearsalLog = [entry, ...rehearsalLog].slice(0, 200); notify();}});
       simulator.adopt(rows("SELECT name,secret FROM teams WHERE kind='sim'"));
     }
@@ -895,7 +1077,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     transaction(() => {
       for (const table of ['answers', 'drafts', 'deliveries', 'buzzes', 'agrees', 'go_wide', 'fifty', 'away', 'clip_plays', 'bingo_shouts', 'bingo_claims', 'bingo_calls', 'music_reactions', 'marking_log', 'var_checks', 'adjustments', 'device_ips', 'actions', 'questions', 'teams']) run(`DELETE FROM ${table}`);
       if (nextLibrary) {keepQuiz(library()); setMeta('library', {...nextLibrary, revision: library().revision + 1});}
-      setMeta('timer', null); setMeta('wheel', null); setMeta('board', null); setMeta('fastTrack', null); setMeta('answerSpotlight', null); setMeta('event', token().slice(0, 12));
+      setMeta('timer', null); setMeta('wheel', null); setMeta('board', null); setMeta('fastTrack', null); setMeta('answerSpotlight', null); setMeta('suddenDeathUsed', []); setMeta('suddenDeathPick', null); setMeta('suddenDeathSkipped', null); setMeta('event', token().slice(0, 12));
       setMeta('settings', {...settings(), title: title || nextLibrary?.title || library().title, ended: false, registrationOpen: true, displayMode: 'auto'});
     });
     for (const photo of photos) try {unlinkSync(path.join(mediaDir, path.basename(photo)));} catch {}
@@ -925,6 +1107,10 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
       const empty = quiz.rounds.filter(r => !r.questions.length).map(r => r.title);
       add('quiz', 'The quiz', problems.length ? 'fail' : empty.length ? 'warn' : 'pass', problems.length ? `${problems.length} question${problems.length === 1 ? ' needs' : 's need'} fixing: ${problems.slice(0, 3).join('; ')}`
         : empty.length ? `${all.length} questions in ${quiz.rounds.length} rounds; ${empty.join(', ')} ha${empty.length === 1 ? 's' : 've'} no questions.` : `${all.length} questions in ${quiz.rounds.length} rounds.`);
+    }
+    if (quiz.suddenDeath?.enabled) {
+      const pool = suddenDeathPool(quiz);
+      add('suddenDeath', 'Sudden Death', pool.short ? 'warn' : 'pass', pool.short ? `${pool.count} tie-breaker${pool.count === 1 ? '' : 's'} saved; ${pool.recommended} are recommended (one for each scored round, and two spare).` : `${pool.count} tie-breakers ready.`);
     }
     // Every picture and sound the quiz uses, on this laptop.
     const media = new Set(all.flatMap(q => [q.media, ...(q.clips || []).map(c => c.media), ...(q.songs || []).map(c => c.media)]).filter(m => typeof m === 'string' && m.startsWith('/')));
@@ -1063,7 +1249,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   function deckState() {
     const q = latest(), board = boardStep(), recap = {...recapState(), active: !!recapState(), available: !recapState() && !!recapOffer()};
     return {serverTime: now(), varChecks: varChecks(), decks: decks(), deskConnected: deskConnected(), deckCommand, deckAnswers: markingList(q),
-      deskAway: awayNow(), nextStep: nextStep(board, recap), nextRound: nextRound(), rehearsal: rehearsalState(), settings: shownSettings(), sounds: soundPack(),
+      deskAway: awayNow(), nextStep: nextStep(board, recap), nextRound: nextRound(), suddenDeath: deskSuddenDeath(), rehearsal: rehearsalState(), settings: shownSettings(), sounds: soundPack(),
       board, recap, back: backStep(), teams: scores(true).map(t => ({...t})), question: publicQuestion(q, true), answers: rows('SELECT * FROM answers WHERE question=?', q?.id || 0),
       // The phone's Tools: what the TV shows, the countdown and the saved wheels.
       view: tvView(), timer: getMeta('timer', null), wheels: getMeta('wheels', [])};
@@ -1128,7 +1314,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
       }
     }
     return {protocol: PROTOCOL, serverTime: now(), build, rehearsal: !liveNow(), settings: shownSettings(), look: lookFor(latest()), sounds: soundPack(), event: getMeta('event', ''), view, question: publicQuestion(latest()), teams: board, reveal: board.length ? boardReveal() : null, recap: recapState(), wheel: getMeta('wheel', null), timer: getMeta('timer', null),
-      groups: groupScores(board), slides: slides(), fastTrack: fastTrackShown(), varCheck: varShown(), answerSpotlight: answerSpotlightShown(), review: reviewData};
+      groups: groupScores(board), slides: slides(), fastTrack: fastTrackShown(), varCheck: varShown(), answerSpotlight: answerSpotlightShown(), review: reviewData, suddenDeath: publicSuddenDeath()};
   }
   // The Fast Track moment on the TV: a team jumping to first place fills the screen for a few seconds.
   // Progressive clues showing now: one at the start, one more every clueSeconds of answering time (a pause holds them).
@@ -1165,7 +1351,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   }
   // A team's own VAR Check for the question on its phone: whether it can ask, how many it has left, and how it went.
   function varForTeam(teamId, q) {
-    if (!q || settings().varCheck === 'off') return null;
+    if (!q || settings().varCheck === 'off' || dataOf(q).suddenDeath) return null;
     const mine = one('SELECT status,points FROM var_checks WHERE team=? AND question=?', teamId, q.id), left = varLeft(teamId, q);
     const answered = !!one('SELECT 1 FROM answers WHERE team=? AND question=? AND submitted IS NOT NULL', teamId, q.id);
     return {left, status: mine?.status || null, points: mine?.points ?? null, canAsk: !mine && answered && revealedNow(q) && !pending(q) && left !== 0 && !settings().ended};
@@ -1272,7 +1458,10 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     transaction(() => {
       if (data.type === 'nearest') {
         const ranked = rankNearest(data, rows('SELECT team,value,submitted FROM answers WHERE question=? AND submitted IS NOT NULL', q.id));
-        for (const r of ranked) if (!byHand.has(r.team)) run('UPDATE answers SET points=? WHERE team=? AND question=?', r.points, r.team, q.id);
+        // Sudden Death: one point to the closest team on its own; teams equally close go to another tie-breaker.
+        const closest = data.suddenDeath && !data.voided ? suddenDeathAnswers(q).closest : [];
+        if (closest.length === 1) run('UPDATE answers SET points=1 WHERE team=? AND question=?', closest[0], q.id);
+        if (!data.suddenDeath) for (const r of ranked) if (!byHand.has(r.team)) run('UPDATE answers SET points=? WHERE team=? AND question=?', r.points, r.team, q.id);
       }
       // Fixed speed bonus: once answers stop, the quickest fully right answers get it.
       for (const team of speedBonusTeams(q, data)) if (!byHand.has(team)) run('UPDATE answers SET points=points+? WHERE team=? AND question=?', speedBonusOf(data), team, q.id);
@@ -1282,13 +1471,16 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   }
   // Time away stops counting when the question ends.
   const endAway = q => run('UPDATE away SET ms=ms+(?-since),since=NULL WHERE question=? AND since IS NOT NULL', now(), q.id);
-  function openQuestion(data, sourceId = null) {
+  function openQuestion(data, sourceId = null, extra = null) {
     requireValue(!settings().ended, 'Quiz has finished. Resume it first.', 409);
     const current = latest();
     requireValue(!pending(current), 'Close current question first', 409);
     settle(current);
     const q = validateQuestion(data, mediaDir), random = () => randomInt(2 ** 32) / 2 ** 32;
     if (sourceId) q.sourceId = sourceId;
+    // Only suddenDeathAction opens a question with these.
+    if (extra) Object.assign(q, extra);
+    else settledFirst();
     // A secret round's questions keep their marks and the scores to themselves until the quiz ends.
     if (data.secret === true) q.secret = true;
     // Each play gets a fresh word-snake grid and tile shuffle.
@@ -1446,6 +1638,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
   // The round the next question starts, when none of it has been played and it has an intro: the desks and phone deck
   // show the intro for the quizmaster to read out before starting it.
   function nextRound() {
+    if (suddenDeath()?.blocking) return null;
     const played = new Set(rows('SELECT data FROM questions').map(q => dataOf(q).sourceId).filter(Boolean));
     const round = library().rounds.find(r => r.questions.some(q => !played.has(q.id) && !q.tieBreaker));
     return round?.intro && !round.questions.some(q => played.has(q.id)) ? {id: round.id, title: round.title, intro: round.intro} : null;
@@ -1458,13 +1651,13 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     if (!q) return null;
     const data = dataOf(q), open = pending(q), driven = hostDriven(data.type);
     const answers = new Map(rows('SELECT team,value,points,submitted,marks FROM answers WHERE question=?', q.id).map(a => [a.team, a]));
-    const teams = rows(`SELECT id,name FROM teams WHERE kind<>'device' AND ((enabled=1 AND waiting=0) OR id IN (SELECT team FROM answers WHERE question=?))`, q.id);
+    const teams = rows(`SELECT id,name FROM teams WHERE kind<>'device' AND ((enabled=1 AND waiting=0) OR id IN (SELECT team FROM answers WHERE question=?))`, q.id).filter(t => !data.eligible || data.eligible.includes(t.id));
     const parse = (raw, fallback) => {try {return JSON.parse(raw) ?? fallback;} catch {return fallback;}};
-    return {question: q.id, full: data.points ?? 1, canMark: !open, key: markingKey(data), sheet: data.type === 'sheet' ? data.items.map((item, i) => ({item, key: data.itemAnswers?.[i] || ''})) : null,
+    return {question: q.id, full: data.suddenDeath ? 1 : data.points ?? 1, canMark: !open && !data.voided, key: markingKey(data), sheet: data.type === 'sheet' ? data.items.map((item, i) => ({item, key: data.itemAnswers?.[i] || ''})) : null,
       rows: teams.map(t => {
         const a = answers.get(t.id), answered = !!a && a.submitted !== null;
         const items = data.type === 'sheet' && a ? parse(a.value, []).map(v => String(v ?? '')) : [];
-        return {team: t.id, name: t.name, answered, byHand: !!a && !answered, points: a?.points ?? 0, canMark: !open || (!driven && answered),
+        return {team: t.id, name: t.name, answered, byHand: !!a && !answered, points: a?.points ?? 0, canMark: !data.voided && (!open || (!driven && answered && !data.suddenDeath)),
           answer: answered ? shownAnswer(data, a.value) : '', items, marks: a?.marks ? parse(a.marks, []) : []};
       }).sort((x, y) => x.name.localeCompare(y.name))};
   }
@@ -1495,7 +1688,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     if (data.type === 'clips') return `Right clip: ${data.targetClip + 1}. ${data.clips[data.targetClip]?.label || '(unnamed)'}`;
     if (data.type === 'sheet') return `${data.items.length} sheet questions: one point per item. Review any items without a key.`;
     const i = data.options?.indexOf(data.answer);
-    return `Answer: ${data.type === 'choice' && i >= 0 ? `${LETTERS[i]}. ` : ''}${data.answer || '(manual marking)'}${data.answerNote ? ` · ${data.answerNote}` : ''}${data.type === 'nearest' ? ` · top ${data.places} score` : ''}${data.aliases?.length ? ' · Also accepts: ' + data.aliases.join(', ') : ''}`;
+    return `Answer: ${data.type === 'choice' && i >= 0 ? `${LETTERS[i]}. ` : ''}${data.answer || '(manual marking)'}${data.unit ? ` ${data.unit}` : ''}${data.answerNote ? ` · ${data.answerNote}` : ''}${data.suddenDeath ? ' · closest wins 1 point' : data.type === 'nearest' ? ` · top ${data.places} score` : ''}${data.aliases?.length ? ' · Also accepts: ' + data.aliases.join(', ') : ''}`;
   }
   // The desk's big button, as nextStep() in web/host.js and desk.py's _next_step, worked out here for the phone deck.
   function nextStep(board, recap) {
@@ -1503,6 +1696,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
     if (settings().ended) return null;
     if (recap.active && !recap.done) return (recap.shown || 0) + 1 >= (recap.count || 0) ? 'recapResults' : 'recapAnswer';
     if (recap.available) return 'recap';
+    if (suddenDeath()?.blocking) return nextTieBreaker() ? 'suddenDeath' : 'suddenDeathSkip';
     if (board.canShow) return 'show';
     const played = new Set(rows('SELECT data FROM questions').map(q => dataOf(q).sourceId)), ids = library().rounds.flatMap(r => r.questions.filter(x => !x.tieBreaker).map(x => x.id));
     if (ids.length && ids.every(id => played.has(id))) return 'finish';
@@ -1807,7 +2001,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
         if (p === '/api/host/plan/refresh') return send(200, await refreshLicence());
         if (p === '/api/host/state') {
           const q = latest(), stats = teamStats(), board = boardStep(), recap = {...recapState(), active: !!recapState(), available: !recapState() && !!recapOffer()};
-          return send(200, {protocol: PROTOCOL, serverTime: now(), varChecks: varChecks(), varCheck: varShown(), tvScreens: tvScreens(), decks: decks(), deskConnected: deskConnected(), deckCommand, deckAnswers: markingList(q), deskAway: awayNow(), link: linkState(), nextStep: nextStep(board, recap), nextRound: nextRound(), plan: planOut(), rehearsal: rehearsalState(), settings: settings(), sounds: soundPack(), look: lookFor(latest()), looks, tie: tieForFirst(), looksByType: looksByType(), soundThemes: Object.keys(themes).sort(), soundThemesByType: themesByType(), soundThemeNow: themeFor(latest()), bingoCalls: bingoCalls(), view: tvView(), board, recap, back: backStep(), timer: getMeta('timer', null), wheels: getMeta('wheels', []), slides: slides(), wheel: getMeta('wheel', null), blockedWords: getMeta('blockedWords', []), libraryRevision: library().revision,
+          return send(200, {protocol: PROTOCOL, serverTime: now(), varChecks: varChecks(), varCheck: varShown(), tvScreens: tvScreens(), decks: decks(), deskConnected: deskConnected(), deckCommand, deckAnswers: markingList(q), deskAway: awayNow(), link: linkState(), nextStep: nextStep(board, recap), nextRound: nextRound(), plan: planOut(), rehearsal: rehearsalState(), settings: settings(), sounds: soundPack(), look: lookFor(latest()), looks, tie: tieForFirst(), suddenDeath: deskSuddenDeath(), looksByType: looksByType(), soundThemes: Object.keys(themes).sort(), soundThemesByType: themesByType(), soundThemeNow: themeFor(latest()), bingoCalls: bingoCalls(), view: tvView(), board, recap, back: backStep(), timer: getMeta('timer', null), wheels: getMeta('wheels', []), slides: slides(), wheel: getMeta('wheel', null), blockedWords: getMeta('blockedWords', []), libraryRevision: library().revision,
             teams: scores(true).map(t => ({...t, stats: stats[t.id] || {answered: 0, scored: 0, fastest: null}})), question: publicQuestion(q, true), away: awayList(q), answers: rows('SELECT * FROM answers WHERE question=?', q?.id || 0),
             history: rows('SELECT * FROM questions ORDER BY id DESC LIMIT 300').map(h => publicQuestion(h, true))});
         }
@@ -2163,6 +2357,8 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
           }
           if (Object.hasOwn(body, 'onlineService')) {requireValue(typeof body.onlineService === 'string' && (body.onlineService === '' || /^https:\/\/[^\s/]{1,100}(\/[^\s]{0,100})?$|^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/.test(body.onlineService)), 'Online service address must start with https://'); next.onlineService = body.onlineService.trim();}
           if (Object.hasOwn(body, 'shareResults')) {requireValue(typeof body.shareResults === 'boolean', 'Invalid setting'); next.shareResults = body.shareResults;}
+          // A tie for first is settled (or skipped) before the winner is declared.
+          if (next.ended && !settings().ended) {settledFirst(); closeQuestion(latest()); settledFirst();}
           if (next.ended) {closeQuestion(latest()); next.registrationOpen = false;}
           setMeta('settings', next);
           if (next.ended) recordResults();
@@ -2220,7 +2416,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
         if (p === '/api/host/board') {
           requireValue(['show', 'next'].includes(body.action), 'Unknown board action');
           const q = latest(), reveal = boardReveal();
-          if (body.action === 'show') {requireValue(q && !pending(q), 'Close the question before showing the leaderboard', 409); setMeta('board', {question: q.id, shown: 0});}
+          if (body.action === 'show') {settledFirst(); requireValue(q && !pending(q), 'Close the question before showing the leaderboard', 409); setMeta('board', {question: q.id, shown: 0});}
           else {
             requireValue(reveal && !reveal.done, 'No leaderboard being revealed', 409);
             setMeta('board', {question: q.id, shown: reveal.shown + 1});
@@ -2228,8 +2424,12 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
           }
           return send(200, boardStep());
         }
+        if (p === '/api/host/sudden-death') return send(200, suddenDeathAction(body));
         if (p === '/api/host/start' || p === '/api/host/next') {
           requireValue(body.expectedQuestion === (latest()?.id || null), 'Current question changed; refresh before opening another', 409);
+          // Next plays the tie-breaker while teams are level at the end of a round, so every deck's Next button does.
+          if (latest() && !pending(latest())) settle(latest());
+          if (p === '/api/host/next' && suddenDeath()?.blocking && !pending(latest())) return send(200, suddenDeathAction({action: 'start', expectedQuestion: body.expectedQuestion}));
           const all = library().rounds.flatMap(r => r.questions.map(q => ({...q, round: r.title, ...r.secret && {secret: true}})));
           const played = new Set(rows('SELECT data FROM questions').map(q => dataOf(q).sourceId).filter(Boolean));
           // Next never opens a tie-breaker: the desk offers one when teams are level for first place (tieForFirst).
@@ -2432,6 +2632,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
             requireValue(data.type === 'sheet' && Array.isArray(body.marks) && body.marks.length === data.items.length && body.marks.every(m => m === 0 || m === 1), 'Each sheet item needs a zero or one mark');
             marks = body.marks; points = sheetPoints(marks, data);
           }
+          if (data.suddenDeath) {markSuddenDeath(q, body.team, points); return send(200, {ok: true});}
           requireValue(Number.isInteger(points) && Math.abs(points) <= 200, 'Points must be a whole number between −200 and 200');
           requireValue(typeof body.team === 'string' && one('SELECT id FROM teams WHERE id=?', body.team), 'Team not found', 404);
           // Also mark absent/delivered-on-paper answers, preserving an audit row.
@@ -2627,7 +2828,8 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
         // wrong before the big screen does.
         const stake = a?.wager === null || a?.wager === undefined ? {} : {wager: a.wager};
         const answer = !a || a.submitted === null && !q.settled && !q.closed ? null : pending(q) || !revealedNow(q) || secretQuestion(q) ? {value: a.value, ...stake} : {value: a.value, points: a.points, marks: a.marks, ...stake};
-        return send(200, {...publicState(), question: publicQuestion(q, false, team.id), team: teamInfo, answer, myVar: varForTeam(team.id, q),
+        const shared = publicState();
+        return send(200, {...shared, ...shared.suddenDeath && {suddenDeath: {...shared.suddenDeath, playing: shared.suddenDeath.teams.some(t => t.id === team.id)}}, question: publicQuestion(q, false, team.id), team: teamInfo, answer, myVar: varForTeam(team.id, q),
           draft: one('SELECT value FROM drafts WHERE team=? AND question=?', team.id, q?.id || 0) || null, ...check});
       }
       // A team's signed result once the quiz is finished, for players who choose to keep it in an online profile.
@@ -2693,7 +2895,7 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
       }
       // Phones report leaving the quiz page (switching app, locking) while a question is open.
       if (p === '/api/away') {
-        const q = latest(); requireValue(q && body.question === q.id && pending(q) && ['left', 'back'].includes(body.state), 'Not during a live question', 409);
+        const q = latest(); requireValue(q && body.question === q.id && pending(q) && ['left', 'back'].includes(body.state) && (dataOf(q).eligible?.includes(team.id) ?? true), 'Not during a live question', 409);
         run('INSERT OR IGNORE INTO away(team,question) VALUES(?,?)', team.id, q.id);
         if (body.state === 'left') run('UPDATE away SET since=COALESCE(since,?),count=count+(since IS NULL) WHERE team=? AND question=?', now(), team.id, q.id);
         else run('UPDATE away SET ms=ms+CASE WHEN since IS NULL THEN 0 ELSE ?-since END,since=NULL WHERE team=? AND question=?', now(), team.id, q.id);
@@ -2740,7 +2942,9 @@ export function createQuiz({database = 'quiz.sqlite', hostKey, now = Date.now, m
       }
       if (p === '/api/answer' || p === '/api/draft') {
         const q = latest(); requireValue(q && body.question === q.id && accepting(q), 'Question closed, paused or outdated', 409);
-        const data = dataOf(q); let value = answerValue(body.value, data, p === '/api/answer');
+        const data = dataOf(q);
+        requireValue(!data.suddenDeath || data.eligible.includes(team.id), 'Sudden Death is only for the teams level in first place', 403);
+        let value = answerValue(body.value, data, p === '/api/answer');
         if (data.type === 'wordsnake' && p === '/api/answer') value = JSON.stringify({path: JSON.parse(value), wide: !!one('SELECT 1 FROM go_wide WHERE team=? AND question=?', team.id, q.id)});
         requireValue(!one('SELECT 1 FROM answers WHERE team=? AND question=?', team.id, q.id), 'Already submitted', 409);
         if (p === '/api/draft') {

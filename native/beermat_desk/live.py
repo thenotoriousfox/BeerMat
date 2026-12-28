@@ -428,6 +428,15 @@ class LiveTools(QObject):
                             lambda e: self.desk.toast.emit(e, True))
         next_one()
 
+    @Slot(str)
+    def suddenDeath(self, action):
+        """Round-End Sudden Death: start the tie-breaker, replace it, retry it (nobody answered) or skip it. The question
+        the desk was showing goes with it, so a second press can't act on the next one."""
+        done = {'start': 'Tie-breaker opened', 'retry': 'Tie-breaker opened again', 'skip': 'Sudden Death skipped',
+                'replace': 'Another tie-breaker opened' if (self._q() or {}).get('suddenDeath') else 'Another tie-breaker is ready'}
+        if action in done:
+            self.desk._act('sudden-death', {'action': action, 'expectedQuestion': self.desk._expected()}, done[action])
+
     @Slot()
     def playTieBreaker(self):
         tie = (self.desk._state or {}).get('tie') or {}

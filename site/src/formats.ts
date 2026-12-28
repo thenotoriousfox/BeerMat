@@ -57,7 +57,7 @@ export const extras: [string, string, Picture][] = [
 	['Reaction table', 'In music bingo, teams dab the song as soon as they know it; the quickest go up on the TV.', {kind: 'tv', name: 'tv-reactions'}],
 	['Secret rounds', 'Usually the last round: nobody sees how they did, and the leaderboard stays hidden, until you end the quiz and show the winner.', {kind: 'tv', name: 'tv-secret'}],
 	['Wipeout', 'Tick all that apply, where any wrong tick scores nothing.', {kind: 'phone', name: 'phone-extra-wipeout'}],
-	['Tie-breakers', 'A nearest-wins question outside the scores, played only when teams are level for first. The closest team fills the TV.', {kind: 'tv', name: 'tv-tiebreaker'}],
+	['Tie-breakers', 'A nearest-wins question outside the scores, played only when teams are level for first. The closest team fills the TV. With Round-End Sudden Death, a tie for first is settled after every round, for one bonus point.', {kind: 'tv', name: 'tv-tiebreaker'}],
 	['Team groups', 'Put teams in groups, such as departments, and each group’s average shows above the leaderboard.', {kind: 'tv', name: 'tv-groups'}],
 	['Slides between rounds', 'Your own pictures on the TV between rounds: food, offers, next week’s quiz.', {kind: 'tv', name: 'tv-slides'}],
 	['Speed bingo', 'Bingo that only calls numbers on someone’s ticket, so it’s over sooner.', {kind: 'phone', name: 'phone-bingo'}],

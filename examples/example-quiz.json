@@ -526,5 +526,64 @@
     }
    ]
   }
- ]
+ ],
+ "suddenDeath": {
+  "enabled": true,
+  "seconds": 30,
+  "questions": [
+   {
+    "id": "example-tie-1",
+    "text": "How tall is the Eiffel Tower, to the tip of its aerials?",
+    "answer": "330",
+    "unit": "metres",
+    "answerNote": "It grew by 6 metres in 2022, with a new aerial."
+   },
+   {
+    "id": "example-tie-2",
+    "text": "How many bones are there in a typical adult human body?",
+    "answer": "206",
+    "unit": "bones",
+    "answerNote": "Babies are born with more; some join up as they grow."
+   },
+   {
+    "id": "example-tie-3",
+    "text": "How many chemical elements are in the periodic table?",
+    "answer": "118",
+    "unit": "elements",
+    "answerNote": "The latest four were named in 2016."
+   },
+   {
+    "id": "example-tie-4",
+    "text": "How long is a marathon, in metres?",
+    "answer": "42195",
+    "unit": "metres"
+   },
+   {
+    "id": "example-tie-5",
+    "text": "How high is Ben Nevis, the UK’s highest mountain?",
+    "answer": "1345",
+    "unit": "metres"
+   },
+   {
+    "id": "example-tie-6",
+    "text": "How many seconds are there in a day of 24 hours?",
+    "answer": "86400",
+    "unit": "seconds",
+    "answerNote": "24 × 60 × 60."
+   },
+   {
+    "id": "example-tie-7",
+    "text": "How many Earth days does Mercury take to go round the Sun, to the nearest day?",
+    "answer": "88",
+    "unit": "days"
+   },
+   {
+    "id": "example-tie-8",
+    "text": "How many keys are there on a standard full-size piano?",
+    "answer": "88",
+    "unit": "keys",
+    "answerNote": "52 white and 36 black."
+   }
+  ]
+ }
 }

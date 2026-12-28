@@ -114,6 +114,17 @@ CASES = {
                  ('Universally Challenged', 7120, 1), ('Owls', 8800, 1), ('Foxes', 9100, 1), ('Agatha Quiztie', 11000, 1), ('Quizteama Aguilera', 12400, 1), ('Tequila Mockingbird', 15020, 1)]])),
     'nearest-revealed': state(q=question(type='nearest', options=[], open=False, revealed=True, answer='1912', scorers=[{'name': 'Bears', 'answer': '1912', 'ms': 4100, 'points': 2}, {'name': 'Owls', 'answer': '1910', 'ms': 6100, 'points': 1}])),
     'text-revealed': state(q=question(type='text', options=[], open=False, revealed=True, answer='Canberra', answerNote='Not Sydney', scorers=[])),
+    # Round-End Sudden Death: announced, being played, and won (the question's own view gives way to it).
+    'sudden-ready': state(q=question(open=False, live=False, revealed=True, answer='Mars'), suddenDeath={'status': 'ready', 'question': None, 'unit': '', 'answered': 0, 'round': 'Round 1',
+        'teams': [{'id': 'b', 'name': 'Bears'}, {'id': 'o', 'name': 'Owls'}]}),
+    'sudden-answering': state(q=question(id=901, type='nearest', options=[], text='How many metres tall is the Eiffel Tower, to the tip of its aerials?', points=0, tieBreaker=True, suddenDeath=True, unit='metres'),
+        suddenDeath={'status': 'answering', 'question': 901, 'unit': 'metres', 'answered': 3, 'round': 'Round 1',
+                     'teams': [{'id': str(i), 'name': n} for i, n in enumerate(['Quiz Team Aguilera', 'Les Quizerables', 'The Pun Intended', 'Universally Challenged', 'Agatha Quiztie'])]}),
+    'sudden-won': state(q=question(id=902, type='nearest', options=[], text='How tall is the Eiffel Tower?', points=0, tieBreaker=True, suddenDeath=True, unit='metres', open=False, live=False, revealed=True, answer='330',
+                                   answerNote='With its aerials; 300 metres when it opened in 1889.', scorers=[]),
+        teams=[{'name': 'Bears', 'rank': 1, 'score': 13}, {'name': 'Owls', 'rank': 2, 'score': 12}, {'name': 'Foxes', 'rank': 3, 'score': 7}],
+        suddenDeath={'status': 'won', 'question': 902, 'unit': 'metres', 'answered': 2, 'round': 'Round 1', 'teams': [{'id': 'b', 'name': 'Bears'}, {'id': 'o', 'name': 'Owls'}],
+                     'winner': {'id': 'b', 'name': 'Bears', 'points': 1}, 'tied': [], 'answers': [{'team': 'b', 'name': 'Bears', 'answer': '330', 'distance': 0}, {'team': 'o', 'name': 'Owls', 'answer': '300', 'distance': 30}]}),
     'leaderboard': state('leaderboard', reveal={'question': 1, 'shown': 2, 'rest': 2, 'done': False}),
     'winner': state('winner'),
     # Five teams tied for first, with long names, and a crowd behind them: it all stays on the screen.
