@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, mkdtempSync, rmSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {validateLibrary, types, speedTypes, autoMarked} from '../server/model.js';
+import {validateLibrary, types, speedTypes, autoMarked, suddenDeathPool} from '../server/model.js';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const doc = read('docs/QUIZ-MAKER-PROMPT.md');
@@ -29,6 +29,15 @@ test('the prompt’s example quiz loads', () => {
     assert.match(doc, /`intro`/);
     assert.ok(quiz.rounds.some(r => r.intro));
   } finally {rmSync(dir, {recursive: true, force: true});}
+});
+
+test('the prompt’s Round-End Sudden Death example loads: six rounds, and the eight tie-breakers it asks for', () => {
+  const quiz = validateLibrary(JSON.parse(doc.match(/## Example with Round-End Sudden Death[\s\S]*?```json\n([\s\S]*?)\n```/)[1]));
+  assert.equal(quiz.rounds.length, 6);
+  assert.deepEqual([quiz.suddenDeath.enabled, quiz.suddenDeath.seconds, quiz.suddenDeath.questions.length], [true, 30, 8]);
+  assert.equal(suddenDeathPool(quiz).recommended, 8);
+  // Every field of the pool, and of a tie-breaker, is described.
+  for (const field of ['suddenDeath', 'enabled', 'seconds', 'questions', 'id', 'text', 'answer', 'unit', 'answerNote']) assert.match(doc, new RegExp(`\\| \`${field}\` \\||\`${field}\``));
 });
 
 // Which formats an option works on: the prompt's lists are the loader's.

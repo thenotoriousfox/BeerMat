@@ -12,6 +12,8 @@ public struct DeckQuestion: Equatable {
     public var hideText = false
     /// A question asked on the fly (the Tools): its answer is set once answers close.
     public var onTheFly = false
+    /// A Sudden Death tie-breaker: only the teams level for first answer it, for one point.
+    public var suddenDeath = false
     /// Teams' BINGO calls waiting to be checked.
     public var bingoCalls: [DeckBingoCall] = []
 }
@@ -75,6 +77,73 @@ public struct DeckMarking: Equatable {
     public let question: Int, full: Int, canMark: Bool, rows: [DeckAnswer]
 }
 
+/// A team's answer to a Sudden Death tie-breaker, closest first, how far out it was, and the bonus point.
+public struct DeckSuddenAnswer: Equatable {
+    public let name: String, value: String, distance: String, points: Int
+}
+
+/// Round-End Sudden Death as the quizmaster sees it (server.js deskSuddenDeath): who's level for first place, the
+/// tie-breaker and its answers, and what can be done. The server decides all of it.
+public struct DeckSuddenDeath: Equatable {
+    public let enabled: Bool, status: String, blocking: Bool, round: String
+    /// The teams playing it (before it starts, the ones level for first), and which of them have answered.
+    public let teams: [String], answered: Set<String>, stillTied: [String]
+    public let hasQuestion: Bool, next: String?, answers: [DeckSuddenAnswer], winner: String?
+    public let unmarked: Int, unused: Int, count: Int, recommended: Int, short: Bool, exhausted: Bool
+    public let canStart: Bool, canReplace: Bool, canRetry: Bool, canSkip: Bool
+    public var live: Bool { !["", "skipped", "over"].contains(status) }
+
+    static func parse(_ o: [String: Any]) -> DeckSuddenDeath {
+        func list(_ key: String) -> [[String: Any]] { o[key] as? [[String: Any]] ?? [] }
+        let status = o.str("status"), pool = o["pool"] as? [String: Any] ?? [:], can = o["can"] as? [String: Any] ?? [:]
+        let playing = list(status == "ready" ? "teams" : "eligible"), question = o["question"] as? [String: Any]
+        let next = (o["next"] as? [String: Any]).map { n -> String in
+            let unit = n.str("unit")
+            return "\(n.str("text")) (\(n.str("answer"))\(unit.isEmpty ? "" : " " + unit))"
+        }
+        let answers = list("answers").map { a -> DeckSuddenAnswer in
+            let away = a.num("distance") ?? 0
+            return DeckSuddenAnswer(name: a.str("name"), value: a.str("value"), distance: away == away.rounded() && abs(away) < 1e15 ? String(Int(away)) : String(away), points: a.int("points"))
+        }
+        return DeckSuddenDeath(enabled: o.bool("enabled"), status: status, blocking: o.bool("blocking"), round: o.str("round"),
+                               teams: playing.map { $0.str("name") }, answered: Set(playing.filter { $0.bool("answered") }.map { $0.str("name") }), stillTied: list("teams").map { $0.str("name") },
+                               hasQuestion: question.map { !$0.bool("voided") } ?? false, next: next, answers: answers, winner: (o["winner"] as? [String: Any])?.str("name"),
+                               unmarked: o.int("unmarked"), unused: pool.int("unused"), count: pool.int("count"), recommended: pool.int("recommended"), short: pool.bool("short"), exhausted: o.bool("exhausted"),
+                               canStart: can.bool("start"), canReplace: can.bool("replace"), canRetry: can.bool("retry"), canSkip: can.bool("skip"))
+    }
+
+    /// What the card says, line by line (web/app.js renderSuddenDeath), in the words `t` gives for the English phrases.
+    public func lines(_ t: (String, [String: Any]) -> String) -> [String] {
+        guard live else {
+            let state: String
+            switch status {
+            case "skipped": state = t("Sudden Death skipped", [:])
+            case "over": state = t("No longer a tie: the quiz carries on", [:])
+            default: state = enabled ? t("Sudden Death is on: {n} unused tie-breakers", ["n": unused]) : t("Sudden Death is off for this quiz", [:])
+            }
+            return enabled && short ? [state, "⚠ " + t("{n} tie-breakers is fewer than the {m} recommended (one a scored round, and two spare)", ["n": count, "m": recommended])] : [state]
+        }
+        let level = teams.map { $0 + (status == "answering" && answered.contains($0) ? " ✓" : "") }.joined(separator: ", ")
+        var out = [t("Level for first place", [:]) + ": " + level]
+        if hasQuestion {
+            for a in answers {
+                let away = a.distance == "0" ? t("Spot on!", [:]) : t("{n} away", ["n": a.distance])
+                out.append("\(a.name): \(a.value) · \(away)\(a.points > 0 ? " · +1" : "")")
+            }
+        }
+        if status == "won", let winner {
+            out.append("🏆 " + t("{team} wins the bonus point", ["team": winner]) + ": " + t("+1 POINT", [:]))
+            out.append(t("Marked wrong? Give a team the point under its answer: it moves from the other team.", [:]))
+        }
+        if status == "tied" { out.append(t("Equally close: {teams} play another tie-breaker", ["teams": stillTied.joined(separator: ", ")])) }
+        if status == "none" { out.append(t("Nobody has won it: ask again, use another tie-breaker, or skip.", [:])) }
+        if unmarked > 0 { out.append("⚠ " + t("{n} answers in this round haven’t been marked yet: mark them first, they could change the tie.", ["n": unmarked])) }
+        if canStart, let next { out.append(t("Next question: {question}", ["question": next])) }
+        if exhausted && blocking { out.append("⚠ " + t("No unused tie-breakers left: add more in Quizzes, or skip Sudden Death.", [:])) }
+        return out
+    }
+}
+
 /// The current recap question being shown on the TV after a secret round.
 public struct DeckRecap: Equatable {
     public let round: String, n: Int, count: Int, text: String, answer: String
@@ -101,6 +170,7 @@ public struct DeckState: Equatable {
     /// Teams in the room, teams in the waiting room, and photos waiting for approval.
     public var inRoom: [DeckTeamRef] = [], waiting: [DeckTeamRef] = [], photos: [DeckTeamRef] = []
     public var tools = DeckTools()
+    public var suddenDeath: DeckSuddenDeath?
     /// A question on the fly, closed with no answer yet: its answer marks the teams.
     public var flyNeedsAnswer: Bool { question.map { $0.onTheFly && !$0.open && !$0.live && $0.answer.isEmpty } ?? false }
 
@@ -115,7 +185,8 @@ public struct DeckState: Equatable {
     /// its note after it (a first letter's whole answer: "S · Scoville").
     static func answerText(_ o: [String: Any]) -> String {
         let answer = o.str("answer"), items = o.strings("items")
-        let main = !answer.isEmpty ? withTolerance(answer, o.num("tolerance") ?? 0, percent: o.bool("tolerancePercent"))
+        let unit = o.str("unit")
+        let main = !answer.isEmpty && !unit.isEmpty ? "\(answer) \(unit)" : !answer.isEmpty ? withTolerance(answer, o.num("tolerance") ?? 0, percent: o.bool("tolerancePercent"))
             : o.strings("itemAnswers").enumerated().compactMap { i, a in a.isEmpty ? nil : i < items.count && !items[i].isEmpty ? "\(items[i]): \(a)" : a }.joined(separator: " · ")
         return [main, o.str("answerNote")].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -130,6 +201,7 @@ public struct DeckState: Equatable {
                                 buzzing: ((o["buzz"] as? [String: Any])?["active"] as? [String: Any])?.str("name"))
             q.hideText = o.bool("hideText")
             q.onTheFly = o.bool("onTheFly")
+            q.suddenDeath = o.bool("suddenDeath")
             q.bingoCalls = (((o["bingo"] as? [String: Any])?["shouts"] as? [[String: Any]]) ?? []).filter { $0.str("status") == "pending" }
                 .map { DeckBingoCall(id: $0.int("id"), name: $0.str("name"), stage: $0.str("stage")) }
             return q
@@ -163,6 +235,7 @@ public struct DeckState: Equatable {
         state.waiting = everyone.filter { $0.bool("waiting") }.map(ref)
         state.photos = everyone.filter { !$0.str("photo").isEmpty && $0.str("photo_status") == "pending" }.map(ref)
         let settings = s["settings"] as? [String: Any] ?? [:]
+        if !settings.bool("ended") { state.suddenDeath = (s["suddenDeath"] as? [String: Any]).map(DeckSuddenDeath.parse) }
         var tools = DeckTools()
         tools.view = settings.str("displayMode", "auto"); tools.varCheck = settings.str("varCheck", "round")
         tools.switches = Dictionary(uniqueKeysWithValues: DeckTools.switchList.map { ($0.0, settings.bool($0.0)) })

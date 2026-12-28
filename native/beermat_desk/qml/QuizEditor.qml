@@ -62,12 +62,13 @@ RowLayout {
                     id: row
                     required property var modelData
                     width: ListView.view.width
-                    height: modelData.kind === "round" ? 40 : 34
+                    objectName: modelData.kind === "sudden" ? "suddenRow" : ""
+                    height: modelData.kind === "question" ? 34 : 40
                     radius: 8
                     color: modelData.selected ? Qt.rgba(Theme.gold.r, Theme.gold.g, Theme.gold.b, 0.18) : rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
-                    MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true; enabled: row.modelData.kind === "question"; onClicked: lib.select(row.modelData.round, row.modelData.question) }
+                    MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true; enabled: row.modelData.kind !== "round"; onClicked: row.modelData.kind === "sudden" ? lib.openSudden() : lib.select(row.modelData.round, row.modelData.question) }
                     RowLayout {
-                        anchors.fill: parent; anchors.leftMargin: row.modelData.kind === "round" ? 4 : 18; anchors.rightMargin: 4; spacing: 6
+                        anchors.fill: parent; anchors.leftMargin: row.modelData.kind === "question" ? 18 : 4; anchors.rightMargin: 4; spacing: 6
                         TextField {
                             visible: row.modelData.kind === "round"
                             text: row.modelData.text; Layout.fillWidth: true; font.weight: Font.Bold
@@ -77,6 +78,8 @@ RowLayout {
                         Text { visible: row.modelData.kind === "round"; text: `${row.modelData.count}`; color: Theme.faint; font.pixelSize: 12 }
                         Tool { visible: row.modelData.kind === "round"; text: "+"; ToolTip.visible: hovered; ToolTip.text: "Add a question to this round"; onClicked: lib.addQuestion(row.modelData.round) }
                         Tool { visible: row.modelData.kind === "round" && row.modelData.count === 0; text: "✕"; ToolTip.visible: hovered; ToolTip.text: "Delete this empty round"; onClicked: lib.deleteRound(row.modelData.round) }
+                        Text { visible: row.modelData.kind === "sudden"; text: "⚡ " + row.modelData.text; color: Theme.pink; font.weight: Font.Bold; elide: Text.ElideRight; Layout.fillWidth: true; leftPadding: 6 }
+                        Text { visible: row.modelData.kind === "sudden"; text: row.modelData.type || ""; color: Theme.faint; font.pixelSize: 11 }
                         Text { visible: row.modelData.kind === "question"; text: row.modelData.text; color: row.modelData.selected ? Theme.goldHi : Theme.text; font.pixelSize: 13; elide: Text.ElideRight; Layout.fillWidth: true }
                         Text { visible: row.modelData.kind === "question"; text: row.modelData.tieBreaker ? "tie-breaker" : row.modelData.type || ""; color: Theme.faint; font.pixelSize: 11 }
                     }
@@ -97,12 +100,13 @@ RowLayout {
     // ---- the question ----
     Panel {
         Layout.fillWidth: true; Layout.fillHeight: true
-        title: chosen ? `${q.roundTitle} · question ${q.index + 1}` : "Question"
+        title: lib.sudden.open ? "Round-End Sudden Death" : chosen ? `${q.roundTitle} · question ${q.index + 1}` : "Question"
         headerExtra: RowLayout {
             spacing: 6
             DeskButton { text: "Revert"; implicitHeight: 32; enabled: lib.dirty; onClicked: lib.revert() }
             DeskButton { text: "Save"; kind: "primary"; shortcutHint: "Ctrl+S"; implicitHeight: 32; enabled: lib.dirty; onClicked: lib.save() }
         }
+        SuddenDeathEditor { anchors.fill: parent; visible: !!lib.sudden.open; lib: quizzes.lib }
         ScrollView {
             anchors.fill: parent
             visible: chosen
@@ -347,6 +351,6 @@ RowLayout {
                 }
             }
         }
-        Text { visible: !chosen; anchors.centerIn: parent; color: Theme.muted; font.pixelSize: 15; text: "Choose a question on the left, or add one with + on a round." }
+        Text { visible: !chosen && !lib.sudden.open; anchors.centerIn: parent; color: Theme.muted; font.pixelSize: 15; text: "Choose a question on the left, or add one with + on a round." }
     }
 }

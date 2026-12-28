@@ -132,6 +132,27 @@ Questions and rounds are saved to SQLite immediately after **Save**. If another 
 
 Buzz-in and bingo stay live until you end them: for buzz-in the timer only limits buzzing. Teams choose their buzzer sound on the waiting screen before the quiz starts, or later in their team menu; each one plays on the phone as it is picked (**▶ Hear it** plays it again). The projector names the team that buzzed first and, after **🔊 Enable sound** is clicked once, plays a short tone for it (the desk plays it too). After a question closes, **Reveal answer** plays the reveal sound (a drum roll by default) on the TV and holds the answer back until it finishes (up to 10 seconds; phones wait too), then shows the answer, the full-answer note, every team that scored — quickest answer first, with its answer time and points (points are left out when the board shows positions only) — and, for choice, letters, numbers and votes, a tally of what teams picked.
 
+## Round-End Sudden Death
+
+Switch it on in a quiz (Quizzes → the quiz → **Round-End Sudden Death**, under its rounds) and no round ends with a tie at
+the top. After each scored round, the last one included, BeerMat looks at the leaderboard: if two or more teams are level
+for **first**, only they answer a number question, and the closest answer, above or below, wins **one bonus point** for
+good. Ties for other places don't matter.
+
+- **Its questions** are kept apart from your rounds and don't count towards the quiz. Each has a number for an answer, and
+  can have units and a note. Write one for each scored round and two spare: the editor warns when there are fewer, but the
+  quiz still works. Each is asked once a night. The time to answer is 30 seconds unless you change it.
+- **On the night**, mark the round first if anything needs marking. **Next** then says **Sudden Death: ask the
+  tie-breaker**; the quiz waits until it's settled. The TV names the teams, then shows the question and the clock. Everyone
+  else's phones say who is playing. Nobody sees an answer until you reveal it.
+- **Equally close?** Those teams, and only those, get another question. Answering sooner doesn't count.
+- **Nobody answered?** Ask it again, replace it, or skip. A team that sent nothing is never counted as 0.
+- **Something wrong with the question?** **Replace this tie-breaker** throws its answers and its point away and asks another.
+  To correct the winner, mark another team right as usual: the point moves to it.
+- **None left?** The desk says so. Add more to the quiz, or skip.
+
+Run the night on a phone has the same controls. A quiz without it works as before, with **Tie-breaker** questions at the end.
+
 ## Sounds and bingo calls
 
 **Sounds out of the box.** BeerMat ships a CC0 (public-domain) sound set in `sounds/` — jingles, correct/wrong tones, a "time over" voice, drum roll, airhorn, applause, a music bed for answering, and 42 buzzer sounds. Sources are listed in `sounds/CREDITS.md`.

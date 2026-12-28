@@ -241,7 +241,8 @@ Item {
                         GradientStop { position: 1; color: lookPanel.style ? root.stop(lookPanel.style.gradient, 9)[1] : Qt.rgba(1, 1, 1, 0.03) }
                     }
                 }
-                opacity: root.view === "question" ? 1 : 0; visible: opacity > 0
+                // Sudden Death takes the question's place (TvSuddenDeath).
+                opacity: root.view === "question" && !root.tv.suddenDeath ? 1 : 0; visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 300 } }
                 readonly property var q: root.q
                 readonly property real msLeft: !q ? 0 : q.paused ? q.remaining : Math.max(0, q.deadline - root.serverNow)
@@ -742,6 +743,12 @@ Item {
                 }
             }
 
+            TvSuddenDeath {
+                anchors.fill: parent; stage: root
+                opacity: root.view === "question" && !!root.tv.suddenDeath ? 1 : 0; visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 300 } }
+            }
+
             // Leaderboard, revealed from the bottom when the quizmaster steps through it.
             Item {
                 id: boardView
@@ -1104,9 +1111,9 @@ Item {
                         spotlight.armedFor = null
                         spotlight.shownFor = q.id
                         const f = q.first
-                        spotlight.show({kind: f.kind === "tieBreaker" ? root.t("TIE-BREAKER WINNER") : f.kind === "nearest" ? root.t("CLOSEST ANSWER") : root.t("FASTEST FINGERS"), names: f.name,
+                        spotlight.show({kind: f.kind === "suddenDeath" ? root.t("SUDDEN DEATH") : f.kind === "tieBreaker" ? root.t("TIE-BREAKER WINNER") : f.kind === "nearest" ? root.t("CLOSEST ANSWER") : root.t("FASTEST FINGERS"), names: f.name,
                                         photos: f.photo ? [f.photo] : [], initials: [f.name.charAt(0).toUpperCase()],
-                                        detail: f.kind !== "fastest" ? root.t("Answered {answer}", {answer: f.answer}) : root.t("{s}s", {s: (f.ms / 1000).toFixed(1)})}, 7000)
+                                        detail: f.kind === "suddenDeath" ? root.t("+1 POINT") : f.kind !== "fastest" ? root.t("Answered {answer}", {answer: f.answer}) : root.t("{s}s", {s: (f.ms / 1000).toFixed(1)})}, 7000)
                     }
                     // First place's turn in the reveal (the leader, before second place): its spotlight.
                     const r = root.tv.reveal

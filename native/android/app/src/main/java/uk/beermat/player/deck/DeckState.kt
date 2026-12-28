@@ -11,6 +11,8 @@ data class DeckQuestion(
     val hideText: Boolean = false,
     /** A question asked on the fly (the Tools), and how many options it has: its answer is set once answers close. */
     val onTheFly: Boolean = false, val options: Int = 0,
+    /** A Sudden Death tie-breaker: only the teams level for first answer it, for one point. */
+    val suddenDeath: Boolean = false,
     /** Teams' BINGO calls waiting to be checked. */
     val bingoCalls: List<DeckBingoCall> = emptyList(),
 )
@@ -52,6 +54,41 @@ data class DeckMarking(val question: Long, val full: Int, val canMark: Boolean, 
 /** A team's VAR Check waiting for a ruling: its answer and the question's full points (what Overturn gives). */
 data class DeckVar(val id: Long, val team: String, val answer: String, val full: Int)
 
+/** A team's answer to a Sudden Death tie-breaker, closest first, how far out it was, and the bonus point. */
+data class DeckSuddenAnswer(val name: String, val value: String, val distance: String, val points: Int)
+
+/**
+ * Round-End Sudden Death as the quizmaster sees it (server.js deskSuddenDeath): who's level for first place, the
+ * tie-breaker and its answers, and what can be done. The server decides all of it.
+ */
+data class DeckSuddenDeath(
+    val enabled: Boolean, val status: String?, val blocking: Boolean, val round: String,
+    /** The teams playing it (before it starts, the ones level for first), and which of them have answered. */
+    val teams: List<Pair<String, Boolean>>, val stillTied: List<String>,
+    val question: String?, val answer: String, val next: String?, val answers: List<DeckSuddenAnswer>, val winner: String?,
+    val unmarked: Int, val unused: Int, val count: Int, val recommended: Int, val short: Boolean, val exhausted: Boolean,
+    val canStart: Boolean, val canReplace: Boolean, val canRetry: Boolean, val canSkip: Boolean,
+) {
+    val live get() = status != null && status != "skipped" && status != "over"
+
+    companion object {
+        fun parse(o: JSONObject): DeckSuddenDeath {
+            val list = { key: String -> o.optJSONArray(key)?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty() }
+            val text = { x: JSONObject, key: String -> if (x.isNull(key)) "" else x.optString(key) }
+            val withUnit = { x: JSONObject -> listOf(text(x, "answer"), text(x, "unit")).filter { it.isNotEmpty() }.joinToString(" ") }
+            val status = text(o, "status").ifEmpty { null }
+            val pool = o.optJSONObject("pool") ?: JSONObject(); val can = o.optJSONObject("can") ?: JSONObject()
+            val question = o.optJSONObject("question")?.takeIf { !it.optBoolean("voided") }
+            return DeckSuddenDeath(o.optBoolean("enabled"), status, o.optBoolean("blocking"), text(o, "round"),
+                list(if (status == "ready") "teams" else "eligible").map { it.optString("name") to it.optBoolean("answered") }, list("teams").map { it.optString("name") },
+                question?.optString("text"), question?.let(withUnit).orEmpty(), o.optJSONObject("next")?.let { "${it.optString("text")} (${withUnit(it)})" },
+                list("answers").map { DeckSuddenAnswer(it.optString("name"), it.optString("value"), it.opt("distance")?.toString().orEmpty(), it.optInt("points")) },
+                o.optJSONObject("winner")?.optString("name"), o.optInt("unmarked"), pool.optInt("unused"), pool.optInt("count"), pool.optInt("recommended"),
+                pool.optBoolean("short"), o.optBoolean("exhausted"), can.optBoolean("start"), can.optBoolean("replace"), can.optBoolean("retry"), can.optBoolean("skip"))
+        }
+    }
+}
+
 /** The current recap question being shown on the TV after a secret round. */
 data class DeckRecap(val round: String, val n: Int, val count: Int, val text: String, val answer: String)
 
@@ -73,6 +110,7 @@ data class DeckState(
     /** Teams in the room, teams in the waiting room, and photos waiting for approval. */
     val inRoom: List<DeckTeamRef> = emptyList(), val waiting: List<DeckTeamRef> = emptyList(), val photos: List<DeckTeamRef> = emptyList(),
     val tools: DeckTools = DeckTools(),
+    val suddenDeath: DeckSuddenDeath? = null,
 ) {
     /** A question on the fly, closed with no answer yet: its answer marks the teams. */
     val flyNeedsAnswer get() = question.let { it != null && it.onTheFly && !it.open && !it.live && it.answer.isBlank() }
@@ -103,7 +141,7 @@ data class DeckState(
             val answer = o.optString("answer").takeIf { !o.isNull("answer") } ?: ""
             val margin = o.optDouble("tolerance", 0.0).takeUnless { it.isNaN() } ?: 0.0
             if (answer.isNotEmpty() && margin > 0) return "$answer (± ${if (margin % 1.0 == 0.0) margin.toLong().toString() else margin.toString()}${if (o.optBoolean("tolerancePercent")) "%" else ""})"
-            if (answer.isNotEmpty()) return answer
+            if (answer.isNotEmpty()) return if (o.isNull("unit") || o.optString("unit").isEmpty()) answer else "$answer ${o.optString("unit")}"
             val items = o.optJSONArray("items"); val answers = o.optJSONArray("itemAnswers") ?: return ""
             return List(answers.length()) { i -> answers.optString(i).takeIf { it.isNotBlank() }?.let { a -> items?.optString(i)?.takeIf { it.isNotBlank() }?.let { "$it: $a" } ?: a } }
                 .filterNotNull().joinToString(" · ")
@@ -117,7 +155,7 @@ data class DeckState(
                     o.optLong("remaining"), answerText(o), o.optJSONArray("clips")?.length() ?: 0,
                     Regex("""\.(mp3|ogg|wav|mp4|webm)$""", RegexOption.IGNORE_CASE).containsMatchIn(media) || o.optJSONObject("clip")?.optString("spotify").orEmpty().isNotEmpty(),
                     o.optJSONObject("buzz")?.optJSONObject("active")?.optString("name"), o.optBoolean("hideText"),
-                    o.optBoolean("onTheFly"), o.optJSONArray("options")?.length() ?: 0,
+                    o.optBoolean("onTheFly"), o.optJSONArray("options")?.length() ?: 0, o.optBoolean("suddenDeath"),
                     o.optJSONObject("bingo")?.optJSONArray("shouts")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
                         .filter { it.optString("status") == "pending" }.map { DeckBingoCall(it.optLong("id"), it.optString("name"), it.optString("stage")) })
             }
@@ -162,6 +200,7 @@ data class DeckState(
                     },
                     serverTime = s.optLong("serverTime"),
                 ),
+                suddenDeath = s.optJSONObject("suddenDeath")?.takeIf { !settings.optBoolean("ended") }?.let(DeckSuddenDeath::parse),
                 recap = s.optJSONObject("recap")?.takeIf { it.optBoolean("active") }?.let { r ->
                     r.optJSONObject("question")?.let { rq ->
                         DeckRecap(r.optString("round"), r.optInt("shown") + 1, r.optInt("count"),

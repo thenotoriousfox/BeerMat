@@ -61,6 +61,8 @@ data class Question(
     val revealSeconds: Int = 0,
     /** The whole question as the server sent it, for the formats with more to draw (bingo, word trail, clips…). */
     val raw: JSONObject = JSONObject(),
+    /** Sudden Death: what the number is in ("metres"), and a team that isn't level for first only watches. */
+    val unit: String = "", val spectator: Boolean = false,
 ) {
     val isTimed get() = type != "bingo" && type != "musicbingo"
 }
@@ -71,6 +73,10 @@ data class Settings(val title: String, val ended: Boolean, val registrationOpen:
 
 /** VAR Check: whether this team can appeal the question just revealed, how many it has left (null: no limit), how it went. */
 data class MyVar(val left: Int?, val status: String?, val points: Int?, val canAsk: Boolean)
+
+/** Round-End Sudden Death (server.js publicSuddenDeath): the teams level for first place play one number question for a
+ *  bonus point. [playing]: this team is one of them; the rest watch. */
+data class SuddenDeath(val status: String, val playing: Boolean, val teams: List<String>, val winner: String?, val tied: List<String>)
 
 data class PlayerState(
     val protocol: Int, val serverTime: Long, val build: String, val event: String,
@@ -86,6 +92,7 @@ data class PlayerState(
     val reveal: BoardReveal? = null,
     /** VAR Check for the question on the phone (null when switched off); one a night rather than one a round. */
     val myVar: MyVar? = null, val varPerNight: Boolean = false,
+    val suddenDeath: SuddenDeath? = null,
 ) {
     /** The leaderboard as a team's phone shows it: during a reveal, only the places already on the TV. */
     val board: List<Standing> get() = reveal?.takeIf { it.active }?.let { r -> teams.filter { it.name !in r.hidden } } ?: teams
@@ -135,6 +142,10 @@ object Parse {
             reveal = o.optJSONObject("reveal")?.let { r -> BoardReveal(r.optJSONArray("hidden").strings().toSet(), r.optBoolean("leader"), r.optBoolean("done")) },
             myVar = o.optJSONObject("myVar")?.let { v -> MyVar(if (v.isNull("left")) null else v.optInt("left"), v.strOrNull("status"), if (v.isNull("points") || !v.has("points")) null else v.optInt("points"), v.optBoolean("canAsk")) },
             varPerNight = s.optString("varCheck") == "night",
+            suddenDeath = o.optJSONObject("suddenDeath")?.let { d ->
+                SuddenDeath(d.str("status"), d.optBoolean("playing"), d.optJSONArray("teams")?.let { a -> List(a.length()) { a.getJSONObject(it).str("name") } } ?: emptyList(),
+                    d.optJSONObject("winner")?.str("name"), d.optJSONArray("tied").strings())
+            },
         )
     }
 
@@ -153,6 +164,6 @@ object Parse {
         },
         wordLengths = q.optJSONArray("wordLengths").ints(),
         held = q.optBoolean("held"), fixedSix = q.optBoolean("fixedSix"), onTheFly = q.optBoolean("onTheFly"), reveal = q.str("reveal"), revealSeconds = q.optInt("revealSeconds"),
-        raw = q,
+        raw = q, unit = q.str("unit"), spectator = q.optBoolean("spectator"),
     )
 }

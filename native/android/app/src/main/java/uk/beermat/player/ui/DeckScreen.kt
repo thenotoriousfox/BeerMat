@@ -54,7 +54,7 @@ import uk.beermat.player.deck.DeckViewModel
 fun stepLabel(step: String?): String = when (step) {
     "reveal" -> t("Reveal next position"); "revealFirst" -> t("Reveal the leader"); "revealSecond" -> t("Reveal second place")
     "show" -> t("Show leaderboard"); "recap" -> t("Reveal the secret round"); "recapAnswer" -> t("Reveal the next secret answer")
-    "recapResults" -> t("Show the round’s results"); "finish" -> t("Finish quiz & reveal leaderboard"); "round" -> t("Start next round"); "question" -> t("Start next question")
+    "recapResults" -> t("Show the round’s results"); "finish" -> t("Finish quiz & reveal leaderboard"); "suddenDeath" -> t("Sudden Death: ask the tie-breaker"); "suddenDeathSkip" -> t("Skip Sudden Death"); "round" -> t("Start next round"); "question" -> t("Start next question")
     else -> t("Quiz finished")
 }
 
@@ -106,6 +106,7 @@ private fun DeckRun(vm: DeckViewModel, ui: DeckUi, d: DeckState) {
     var confirm by remember { mutableStateOf<String?>(null) }
     Text(d.title + if (d.rehearsal) " · " + t("Rehearsal") else "", color = Brand.muted, modifier = Modifier.padding(bottom = 12.dp))
     d.question?.let { QuestionCard(vm, ui, d, it) }
+    d.suddenDeath?.let { SuddenDeathCard(vm, ui, it) { action -> confirm = action } }
     d.recap?.let { recap ->
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Brand.panel).padding(16.dp).testTag("deckRecap")) {
             Text(t("SECRET ROUND") + " · " + recap.round, color = Brand.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.5.sp)
@@ -122,7 +123,7 @@ private fun DeckRun(vm: DeckViewModel, ui: DeckUi, d: DeckState) {
             Text(r.intro, modifier = Modifier.padding(top = 4.dp))
         }
     }
-    BigButton(stepLabel(d.nextStep), enabled = d.canNext && !ui.busy, modifier = Modifier.testTag("deckNext")) { if (d.nextStep == "finish") confirm = "finish" else vm.next() }
+    BigButton(stepLabel(d.nextStep), enabled = d.canNext && !ui.busy, modifier = Modifier.testTag("deckNext")) { if (d.nextStep == "finish") confirm = "finish" else if (d.nextStep == "suddenDeathSkip") confirm = "skip" else vm.next() }
     if (d.back != null) TextButton({ if (d.backAnswers > 0) confirm = "back" else vm.back() }, enabled = !ui.busy) { Text(t("Back: {step}", "step" to d.back.replaceFirstChar { it.lowercase() })) }
     if (!d.deskOpen) Text(t("The desk isn’t open on the laptop: clips, songs and sounds need it."), color = Brand.goldHi, fontSize = 13.sp)
     TeamsPanel(vm, ui, d)
@@ -141,9 +142,51 @@ private fun DeckRun(vm: DeckViewModel, ui: DeckUi, d: DeckState) {
     when (confirm) {
         "finish" -> AlertDialog({ confirm = null }, title = { Text(t("Finish quiz")) }, text = { Text(t("Finish this quiz and close answers and registration? You can resume it later.")) },
             confirmButton = { TextButton({ confirm = null; vm.next() }) { Text(t("Finish quiz & reveal leaderboard")) } }, dismissButton = { TextButton({ confirm = null }) { Text(t("Cancel")) } })
+        "skip" -> AlertDialog({ confirm = null }, title = { Text(t("Skip Sudden Death")) }, text = { Text(t("Skip Sudden Death? Nobody wins the bonus point, and the quiz carries on.")) },
+            confirmButton = { TextButton({ confirm = null; vm.suddenDeath("skip") }) { Text(t("Skip Sudden Death")) } }, dismissButton = { TextButton({ confirm = null }) { Text(t("Cancel")) } })
+        "replace" -> AlertDialog({ confirm = null }, title = { Text(t("Replace this tie-breaker")) }, text = { Text(t("Replace this tie-breaker? Its answers are thrown away, and the point with them.")) },
+            confirmButton = { TextButton({ confirm = null; vm.suddenDeath("replace") }) { Text(t("Replace this tie-breaker")) } }, dismissButton = { TextButton({ confirm = null }) { Text(t("Cancel")) } })
         "back" -> AlertDialog({ confirm = null }, title = { Text(t("Back: {step}", "step" to (d.back ?: ""))) },
             text = { Text(t("{n} team(s) have answered; those answers are thrown away.", "n" to d.backAnswers)) },
             confirmButton = { TextButton({ confirm = null; vm.back() }) { Text(t("Go back")) } }, dismissButton = { TextButton({ confirm = null }) { Text(t("Cancel")) } })
+    }
+}
+
+/** What the Sudden Death card says, line by line (web/app.js renderSuddenDeath). */
+internal fun suddenLines(sd: uk.beermat.player.deck.DeckSuddenDeath): List<String> = buildList {
+    if (!sd.live) {
+        add(when { sd.status == "skipped" -> t("Sudden Death skipped"); sd.status == "over" -> t("No longer a tie: the quiz carries on")
+                   sd.enabled -> t("Sudden Death is on: {n} unused tie-breakers", "n" to sd.unused); else -> t("Sudden Death is off for this quiz") })
+        if (sd.enabled && sd.short) add("⚠ " + t("{n} tie-breakers is fewer than the {m} recommended (one a scored round, and two spare)", "n" to sd.count, "m" to sd.recommended))
+        return@buildList
+    }
+    add(t("Level for first place") + ": " + sd.teams.joinToString(", ") { (name, answered) -> name + if (sd.status == "answering" && answered) " ✓" else "" })
+    if (sd.question != null) for (a in sd.answers) add("${a.name}: ${a.value} · " + (if (a.distance == "0") t("Spot on!") else t("{n} away", "n" to a.distance)) + if (a.points > 0) " · +1" else "")
+    when (sd.status) {
+        "won" -> sd.winner?.let { add("🏆 " + t("{team} wins the bonus point", "team" to it) + ": " + t("+1 POINT")); add(t("Marked wrong? Give a team the point under its answer: it moves from the other team.")) }
+        "tied" -> add(t("Equally close: {teams} play another tie-breaker", "teams" to sd.stillTied.joinToString(", ")))
+        "none" -> add(t("Nobody has won it: ask again, use another tie-breaker, or skip."))
+    }
+    if (sd.unmarked > 0) add("⚠ " + t("{n} answers in this round haven’t been marked yet: mark them first, they could change the tie.", "n" to sd.unmarked))
+    if (sd.canStart && sd.next != null) add(t("Next question: {question}", "question" to sd.next))
+    if (sd.exhausted && sd.blocking) add("⚠ " + t("No unused tie-breakers left: add more in Quizzes, or skip Sudden Death."))
+}
+
+/** Round-End Sudden Death: who's level, how close each answer was, and its controls. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SuddenDeathCard(vm: DeckViewModel, ui: DeckUi, sd: uk.beermat.player.deck.DeckSuddenDeath, ask: (String) -> Unit) {
+    if (!sd.live) return Column(Modifier.padding(top = 8.dp).testTag("deckSudden")) { suddenLines(sd).forEach { Text(it, color = Brand.muted, fontSize = 13.sp) } }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Brand.raised).padding(16.dp).testTag("deckSudden"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(t("SUDDEN DEATH") + if (sd.round.isBlank()) "" else " · " + sd.round, color = Brand.goldHi, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        suddenLines(sd).forEach { Text(it, color = if (it.startsWith("⚠") || it.startsWith("🏆")) Brand.goldHi else Brand.text) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (sd.canStart) OutlinedButton({ vm.suddenDeath("start") }, enabled = !ui.busy, modifier = Modifier.testTag("deckSuddenStart")) { Text(if (sd.status == "ready") t("Ask the tie-breaker") else t("Ask another tie-breaker")) }
+            if (sd.canRetry) OutlinedButton({ vm.suddenDeath("retry") }, enabled = !ui.busy) { Text(t("Ask it again")) }
+            if (sd.canReplace && sd.status == "ready") OutlinedButton({ vm.suddenDeath("replace") }, enabled = !ui.busy) { Text(t("Use a different one")) }
+            else if (sd.canReplace && sd.status in setOf("answering", "won")) OutlinedButton({ ask("replace") }, enabled = !ui.busy) { Text(t("Replace this tie-breaker")) }
+            if (sd.canSkip) OutlinedButton({ ask("skip") }, enabled = !ui.busy, modifier = Modifier.testTag("deckSuddenSkip")) { Text(t("Skip Sudden Death")) }
+        }
     }
 }
 
@@ -167,7 +210,7 @@ private fun QuestionCard(vm: DeckViewModel, ui: DeckUi, d: DeckState, q: DeckQue
             else -> t("Closed")
         }
         Text(status, color = if (q.open) Brand.good else Brand.goldHi, fontWeight = FontWeight.SemiBold)
-        Text(t("{n} of {total} teams answered", "n" to d.answered, "total" to d.teams.size), color = Brand.muted, fontSize = 13.sp)
+        Text(t("{n} of {total} teams answered", "n" to d.answered, "total" to if (q.suddenDeath) d.suddenDeath?.teams?.size ?: 0 else d.teams.size), color = Brand.muted, fontSize = 13.sp)
         if (!q.revealed && q.answer.isNotBlank()) Text(t("Answer: {answer}", "answer" to q.answer), color = Brand.faint, fontSize = 13.sp)
         // VAR Check: teams' appeals waiting for a ruling.
         d.varChecks.forEach { v ->
@@ -225,7 +268,7 @@ private fun QuestionCard(vm: DeckViewModel, ui: DeckUi, d: DeckState, q: DeckQue
             OutlinedTextField(answer, { answer = it.take(300) }, label = { Text(t("The answer to the question on the fly")) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).testTag("deckFlyAnswer"))
             OutlinedButton({ vm.setFlyAnswer(answer) }, enabled = !ui.busy && answer.isNotBlank()) { Text(t("Set the answer and mark")) }
         }
-        d.marking?.let { TeamAnswers(vm, ui, it) }
+        d.marking?.let { TeamAnswers(vm, ui, it, q.suddenDeath) }
     }
 }
 
@@ -234,7 +277,7 @@ private val BINGO_STAGES = mapOf("line" to "Line", "twoLines" to "Two lines", "f
 /** What each team answered, with its points; the quizmaster overrules a mark as soon as the team locks its answer in. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TeamAnswers(vm: DeckViewModel, ui: DeckUi, m: uk.beermat.player.deck.DeckMarking) {
+private fun TeamAnswers(vm: DeckViewModel, ui: DeckUi, m: uk.beermat.player.deck.DeckMarking, onePoint: Boolean = false) {
     m.rows.forEach { a ->
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Brand.raised).padding(12.dp).testTag("deckTeamAnswer")) {
             Row(Modifier.fillMaxWidth()) {
@@ -246,8 +289,11 @@ private fun TeamAnswers(vm: DeckViewModel, ui: DeckUi, m: uk.beermat.player.deck
             if (a.canMark) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton({ vm.mark(a, m.full) }, enabled = !ui.busy, modifier = Modifier.testTag("deckMarkRight")) { Text("✓ " + t("Right")) }
                 OutlinedButton({ vm.mark(a, 0) }, enabled = !ui.busy) { Text("✗ " + t("Wrong")) }
-                OutlinedButton({ vm.mark(a, a.points - 1) }, enabled = !ui.busy) { Text("−1") }
-                OutlinedButton({ vm.mark(a, a.points + 1) }, enabled = !ui.busy) { Text("+1") }
+                // Sudden Death is worth its one point: right or wrong is all there is.
+                if (!onePoint) {
+                    OutlinedButton({ vm.mark(a, a.points - 1) }, enabled = !ui.busy) { Text("−1") }
+                    OutlinedButton({ vm.mark(a, a.points + 1) }, enabled = !ui.busy) { Text("+1") }
+                }
             }
             // Once answers close: the team's answer in the TV's spotlight.
             if (m.canMark && a.answered) OutlinedButton({ vm.spotlight(a) }, enabled = !ui.busy, modifier = Modifier.padding(top = 6.dp).testTag("deckSpotlight")) { Text(t("📺 Show on TV")) }

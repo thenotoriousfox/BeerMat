@@ -3,13 +3,13 @@
 // (no internet needed) and works on the quiz Wi-Fi or the venue's, where the laptop also is. Clips, songs and audio
 // play from the laptop: the phone asks the desk (deck-command).
 import './compat.js';
-import {$, element, readStorage, writeStorage} from './app.js';
+import {$, element, readStorage, writeStorage, renderSuddenDeath} from './app.js';
 import {t, setLanguage, translatePage} from './i18n.js';
 
 let key = readStorage('beermat-deck'), state = null, busy = false, messageTimer, revealLength = new Map(), stream = null, deadlineTimer = null;
 const relay = window.__relay || null; // {keyId, token, base} when running through BeerMat Online’s relay
 const STEPS = {reveal: 'Reveal next position', revealFirst: 'Reveal the leader', revealSecond: 'Reveal second place', show: 'Show leaderboard', recap: 'Reveal the secret round',
-  recapAnswer: 'Reveal the next secret answer', recapResults: 'Show the round’s results', finish: 'Finish quiz & reveal leaderboard', round: 'Start next round', question: 'Start next question'};
+  recapAnswer: 'Reveal the next secret answer', recapResults: 'Show the round’s results', finish: 'Finish quiz & reveal leaderboard', suddenDeath: 'Sudden Death: ask the tie-breaker', suddenDeathSkip: 'Skip Sudden Death', round: 'Start next round', question: 'Start next question'};
 
 function say(text, error = false) {
   $('message').textContent = text; $('message').classList.toggle('error', error);
@@ -133,7 +133,7 @@ async function refresh(first = false) {
 const q = () => state?.question || null;
 // The answer to read: an answer sheet's lines (a music round's artist and title) when it has no single answer.
 // A note with it (a first letter's whole answer: "S · Scoville") as the desk shows it.
-const answerText = question => [(question.answer && question.tolerance ? `${question.answer} (± ${question.tolerance}${question.tolerancePercent ? '%' : ''})` : question.answer) || (question.items || []).map((item, i) => question.itemAnswers?.[i] ? `${item}: ${question.itemAnswers[i]}` : '').filter(Boolean).join(' · '), question.answerNote].filter(Boolean).join(' · ');
+const answerText = question => [(question.answer && question.unit ? `${question.answer} ${question.unit}` : question.answer && question.tolerance ? `${question.answer} (± ${question.tolerance}${question.tolerancePercent ? '%' : ''})` : question.answer) || (question.items || []).map((item, i) => question.itemAnswers?.[i] ? `${item}: ${question.itemAnswers[i]}` : '').filter(Boolean).join(' · '), question.answerNote].filter(Boolean).join(' · ');
 const can = {
   next: () => !!state?.nextStep && !q()?.live,
   send: () => !!q()?.held && !!q()?.live,
@@ -164,6 +164,7 @@ function render() {
     b.onclick = () => act(() => host('var', {id: c.id, decision}), decision === 'overturned' ? t('VAR Check: overturned') : t('VAR Check: the decision stands')); return b;};
   $('varChecks').replaceChildren(...(state.varChecks || []).map(c => {const row = element('div', undefined, 'var-check');
     row.append(element('p', t('📺 VAR Check: {team} answered “{answer}”', {team: c.name, answer: c.answer || '–'})), rule(c, 'overturned'), rule(c, 'stands')); return row;}));
+  renderSuddenDeath($('suddenDeath'), state.settings?.ended ? null : state.suddenDeath, suddenDeath, busy);
   $('questionCard').hidden = !question || !!state.settings?.ended;
   if (question && !state.settings?.ended) {
     $('round').textContent = question.round || '';
@@ -173,7 +174,7 @@ function render() {
     $('state').textContent = question.held ? t('Waiting to be sent to the phones') : question.paused ? t('Paused') : question.open ? t('Open: {s}s left', {s: Math.ceil(left / 1000)})
       : question.revealing ? t('Drum roll…') : question.revealed ? t('Answer: {answer}', {answer: answerText(question)}) : t('Closed');
     $('state').classList.toggle('open', !!question.open);
-    const teams = state.teams.filter(team => team.enabled !== false && !team.waiting);
+    const teams = question.suddenDeath ? state.suddenDeath?.eligible || [] : state.teams.filter(team => team.enabled !== false && !team.waiting);
     $('answered').textContent = t('{n} of {total} teams answered', {n: state.answers.length, total: teams.length});
     $('answer').textContent = !question.revealed && answerText(question) ? t('Answer: {answer}', {answer: answerText(question)}) : '';
     const button = (label, onclick, cls = 'subtle') => {const b = element('button', label, cls); b.type = 'button'; b.disabled = busy; b.onclick = onclick; return b;};
@@ -190,7 +191,8 @@ function render() {
       if (row.canMark ?? marking.canMark) {
         const buttons = element('div', undefined, 'deck-mark');
         buttons.append(button('✓ ' + t('Right'), () => mark(row, marking.full), row.points === marking.full ? '' : 'subtle'), button('✗ ' + t('Wrong'), () => mark(row, 0), row.points === 0 ? '' : 'subtle'),
-          button('−1', () => mark(row, row.points - 1)), button('+1', () => mark(row, row.points + 1)));
+          // Sudden Death is worth its one point: right or wrong is all there is.
+          ...question.suddenDeath ? [] : [button('−1', () => mark(row, row.points - 1)), button('+1', () => mark(row, row.points + 1))]);
         li.append(buttons);
       }
       // Once answers close: the team's answer in the TV's spotlight.
@@ -350,6 +352,9 @@ $('flyAnswer').onsubmit = e => {
   act(async () => {await host('fly/answer', {question: q().id, answer: $('flyAnswerText').value}); $('flyAnswerText').value = '';}, t('Answer set: teams marked'));
 };
 
+// Sudden Death's controls: the question the phone shows goes with each, so a second tap can't act on the next one.
+const suddenDeath = (action, done) => act(() => host('sudden-death', {action, expectedQuestion: q()?.id ?? null}), done);
+
 // ---- Next, Back, Reveal (as desk.py) ----
 $('next').onclick = () => {
   const step = state?.nextStep;
@@ -358,6 +363,8 @@ $('next').onclick = () => {
     if (!confirm(t('Finish this quiz and close answers and registration? You can resume it later.'))) return;
     return act(async () => {await host('settings', {ended: true, leaderboardVisible: true}); if (q()) await host('board', {action: 'show'});}, t('Quiz finished: the final standings are on the TV'));
   }
+  if (step === 'suddenDeath') return suddenDeath('start', t('Tie-breaker opened'));
+  if (step === 'suddenDeathSkip') {if (confirm(t('Skip Sudden Death? Nobody wins the bonus point, and the quiz carries on.'))) suddenDeath('skip', t('Sudden Death skipped')); return;}
   if (step === 'show') return act(() => host('board', {action: 'show'}), t('Leaderboard on the TV'));
   if (step === 'recap') return act(() => host('recap', {action: 'start'}), t('The secret round’s first answer is on the TV'));
   if (step === 'recapAnswer' || step === 'recapResults') return act(() => host('recap', {action: 'next'}), step === 'recapResults' ? t('The round’s results are on the TV') : t('Next secret answer revealed'));

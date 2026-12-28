@@ -117,13 +117,37 @@ fun PlayScreen(vm: PlayerViewModel, ui: UiState, online: uk.beermat.player.onlin
                     if (o.message.isNotEmpty()) Text(t(o.message), color = if (o.error) Brand.bad else Brand.goldHi, modifier = Modifier.padding(top = 8.dp))
                 }
                 q == null -> { Lobby(t("You’re in!"), t("Waiting for the quiz to start. Keep this app open.")); WaitingSetup(vm, ui) }
-                q.type !in NATIVE_TYPES -> BrowserRound(vm, q)
-                else -> Question(vm, ui, q)
+                else -> {
+                    suddenNote(game.suddenDeath)?.let { SuddenNote(it) }
+                    if (q.type !in NATIVE_TYPES) BrowserRound(vm, q) else Question(vm, ui, q)
+                }
             }
             // Between questions the leaderboard, as on the browser player and the TV.
             if (!menu && q != null && !q.live && !game.settings.ended && game.team?.waiting != true) Leaderboard(game)
             Message(ui)
         }
+    }
+}
+
+/** What a team's phone says about Sudden Death (web/app.js suddenNote): the teams level for first play, the rest watch. */
+internal fun suddenNote(sd: uk.beermat.player.net.SuddenDeath?): String? = when {
+    sd == null -> null
+    sd.status in setOf("won", "tied", "none") -> when {
+        sd.winner != null -> t("{team} wins the bonus point", "team" to sd.winner)
+        sd.tied.isNotEmpty() -> t("Equally close: {teams} play another tie-breaker", "teams" to sd.tied.joinToString(", "))
+        else -> t("Nobody wins the point this time")
+    }
+    sd.status == "closed" -> t("Answers are in. Who was closest?")
+    !sd.playing -> t("The joint leaders ({teams}) are competing for one bonus point. Watch the TV!", "teams" to sd.teams.joinToString(", "))
+    sd.status == "ready" -> t("You’re level for first place! A tie-breaker is next: the closest answer wins one bonus point.")
+    else -> t("The closest answer wins one bonus point")
+}
+
+@Composable
+private fun SuddenNote(note: String) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(16.dp)).background(Brand.raised).padding(16.dp).testTag("suddenNote")) {
+        Text(t("SUDDEN DEATH"), color = Brand.goldHi, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, letterSpacing = 2.sp)
+        Text(note, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -241,18 +265,20 @@ private fun QuestionHead(q: Question, offset: Long) {
 @Composable
 private fun Countdown(q: Question, offset: Long) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(q.id, q.open, q.paused) { while (q.open && !q.paused) { now = System.currentTimeMillis(); delay(200) } }
+    // Sudden Death's spectators can't answer (their question isn't open), but watch the same clock.
+    val running = q.open || q.spectator && q.live
+    LaunchedEffect(q.id, running, q.paused) { while (running && !q.paused) { now = System.currentTimeMillis(); delay(200) } }
     val left = if (q.paused) q.remaining else maxOf(0L, q.deadline - now - offset)
     val text = when {
         q.held -> t("Listen: the question comes to your phone when it’s been read out")
         q.paused -> t("Paused · {n}s remaining", "n" to (q.remaining + 999) / 1000)
-        !q.open || left <= 0 -> if (q.revealed) t("Answer revealed") else t("Answers closed")
+        !running || left <= 0 -> if (q.revealed) t("Answer revealed") else t("Answers closed")
         else -> t("{n}s remaining", "n" to (left + 999) / 1000)
     }
-    val low = q.open && !q.paused && left in 1..10000
+    val low = running && !q.paused && left in 1..10000
     val colour by animateColorAsState(if (low) Brand.bad else Brand.goldHi, label = "time")
-    Text(text, color = if (q.open) colour else Brand.muted, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
-    if (q.open && q.seconds > 0) LinearProgressIndicator(
+    Text(text, color = if (running) colour else Brand.muted, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
+    if (running && q.seconds > 0) LinearProgressIndicator(
         progress = { (left.toFloat() / (q.seconds * 1000f)).coerceIn(0f, 1f) }, color = colour, trackColor = Brand.raised,
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
     )
@@ -270,6 +296,7 @@ private fun Question(vm: PlayerViewModel, ui: UiState, q: Question) {
     val game = ui.game!!
     QuestionHead(q, ui.offset)
     if (q.held) return
+    if (q.spectator) return RevealedAnswer(vm, ui, q)
     if (q.type != "pinpoint") Media(ui.server, q, ui.offset)
     if (q.type == "buzzer") return Buzzer(vm, ui, q)
     if (q.type == "bingo" || q.type == "musicbingo") return Bingo(vm, ui, q)
@@ -352,7 +379,7 @@ private fun Question(vm: PlayerViewModel, ui: UiState, q: Question) {
         }
         else -> OutlinedTextField(
             value as String, { value = it.take(300) }, enabled = !locked, singleLine = true,
-            label = { Text(when (q.type) { "nearest" -> if (q.notOver) t("Your number (closest without going over)") else t("Your number (closest wins)"); "number" -> t("Your number"); else -> t("Your answer") }) },
+            label = { Text(when (q.type) { "nearest" -> if (q.unit.isNotEmpty()) t("Your number in {unit} (closest wins)", "unit" to q.unit) else if (q.notOver) t("Your number (closest without going over)") else t("Your number (closest wins)"); "number" -> t("Your number"); else -> t("Your answer") }) },
             keyboardOptions = KeyboardOptions(keyboardType = if (q.type == "number" || q.type == "nearest") KeyboardType.Decimal else KeyboardType.Text),
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("answer").let { if (q.type in TYPED) it.focusRequester(typeHere) else it },
         )
@@ -387,6 +414,11 @@ private fun Question(vm: PlayerViewModel, ui: UiState, q: Question) {
             }
         }
     }
+    RevealedAnswer(vm, ui, q)
+}
+
+@Composable
+private fun RevealedAnswer(vm: PlayerViewModel, ui: UiState, q: Question) {
     if (q.revealed) revealLines(q).forEachIndexed { i, line -> Text(line, color = Brand.good, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = if (i == 0) 12.dp else 4.dp)) }
     if (q.revealed) VarCheck(vm, ui, q)
     if (q.revealed && q.answerNote.isNotEmpty()) Text(q.answerNote, color = Brand.muted)
@@ -396,6 +428,7 @@ private fun Question(vm: PlayerViewModel, ui: UiState, q: Question) {
 /** A Number answer with the margin that also counted: "1969 (± 2)". */
 internal fun withTolerance(q: Question): String {
     val answer = q.answer ?: return ""
+    if (q.unit.isNotEmpty()) return "$answer ${q.unit}"
     if (q.tolerance <= 0.0) return answer
     val n = if (q.tolerance % 1.0 == 0.0) q.tolerance.toLong().toString() else q.tolerance.toString()
     return "$answer (± $n${if (q.tolerancePercent) "%" else ""})"

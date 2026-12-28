@@ -29,6 +29,7 @@ DECK_LABELS = {'callNumber': 'next call', 'replaySong': 'play the song again', '
                'playAudio': 'play the sound again', 'pauseAudio': 'pause or carry on the sound'}
 STEP_LABELS = {'reveal': 'Reveal next position', 'revealFirst': 'Reveal the leader', 'revealSecond': 'Reveal second place', 'show': 'Show leaderboard',
                'recap': 'Reveal the secret round', 'recapAnswer': 'Reveal the next secret answer', 'recapResults': 'Show the round’s results',
+               'suddenDeath': 'Sudden Death: ask the tie-breaker', 'suddenDeathSkip': 'Skip Sudden Death',
                'finish': 'Finish quiz & reveal leaderboard', 'round': 'Start next round', 'question': 'Start next question'}
 # Quiz files carry their pictures and sounds inside them (data: URLs); each is uploaded before the quiz loads, as the
 # web desk does (unpackMedia in web/host.js).
@@ -456,7 +457,7 @@ class Desk(QObject):
             'rounds': len(library.get('rounds', [])), 'questions': sum(len(r.get('questions', [])) for r in library.get('rounds', [])),
             'question': None if not q else {
                 'text': q.get('text') or q.get('title') or '', 'round': q.get('round', ''), 'type': TYPE_NAMES.get(q.get('type'), q.get('type', '')),
-                'options': q.get('options') or [], 'answer': q.get('answer') if q.get('answer') not in (None, '') else '', 'note': q.get('answerNote') or '',
+                'options': q.get('options') or [], 'answer': '' if q.get('answer') in (None, '') else f'{q["answer"]} {q["unit"]}' if q.get('unit') else q['answer'], 'note': q.get('answerNote') or '',
                 'points': q.get('points', 0), 'seconds': q.get('seconds', 0), 'open': bool(q.get('open')), 'paused': bool(q.get('paused')),
                 'revealed': bool(q.get('revealed')), 'deadline': (q['deadline'] + skew) if q.get('deadline') and q.get('open') and not q.get('paused') else 0,
                 'remaining': q.get('remaining') or 0, 'tally': q.get('tally') or {}, 'correct': q.get('correctCount', 0),
@@ -508,7 +509,7 @@ class Desk(QObject):
             'soundThemes': s.get('soundThemes') or [], 'soundThemesByType': s.get('soundThemesByType') or {},
             'formats': [{'value': k, 'text': v} for k, v in TYPE_NAMES.items()],
             # The live controls read the server's own question (host view), settings, tie and countdown as they are.
-            'raw': q or {}, 'settings': settings, 'tie': s.get('tie') or {}, 'timer': s.get('timer') or {}, 'varChecks': s.get('varChecks') or [],
+            'raw': q or {}, 'settings': settings, 'tie': s.get('tie') or {}, 'suddenDeath': (s.get('suddenDeath') or {}) if not settings.get('ended') else {}, 'timer': s.get('timer') or {}, 'varChecks': s.get('varChecks') or [],
             'typeCode': (q or {}).get('type', ''), 'tvScreens': s.get('tvScreens') or [], 'decks': s.get('decks') or [], 'clipsRunning': (self.liveTools.clipsRunning() or {}).get('index', -1),
             'progress': f'{len(played & {item.get("id") for _, item in questions})} of {len(questions)} questions played' if questions else '',
             'upcoming': upcoming,
@@ -546,6 +547,10 @@ class Desk(QObject):
             return 'recapResults' if recap.get('shown', 0) + 1 >= recap.get('count', 0) else 'recapAnswer'
         if recap.get('available'):
             return 'recap'
+        # Teams level for first place at the end of a round (suddenDeath in server.js).
+        sudden = s.get('suddenDeath') or {}
+        if sudden.get('blocking'):
+            return 'suddenDeath' if sudden.get('next') else 'suddenDeathSkip'
         if board.get('canShow'):
             return 'show'
         played = {h.get('sourceId') for h in s.get('history', [])}
@@ -606,6 +611,10 @@ class Desk(QObject):
             tie = (self._state or {}).get('tie')
             tied = f'{", ".join(tie["teams"])} are tied for first. ' if tie else ''
             self.confirmFinish.emit(f'{tied}Finish this quiz and close answers and registration? You can resume it later.')
+        elif step == 'suddenDeath':
+            self.liveTools.suddenDeath('start')
+        elif step == 'suddenDeathSkip':
+            self.liveTools.suddenDeath('skip')
         elif step == 'show':
             self._act('board', {'action': 'show'}, 'Leaderboard on the TV')
         elif step == 'recap':

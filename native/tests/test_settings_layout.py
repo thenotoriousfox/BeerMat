@@ -143,6 +143,7 @@ class SettingsLayoutTest(DeskCase):
                 desk.quizzes.select(r, i)
                 pump(12)
                 look(f'editor {q["type"]}')
+        desk.quizzes.openSudden(); pump(12); look('editor Sudden Death')
         w.findChild(QObject, 'quizzes').setProperty('editing', False)
         port, session = desk.server.info['port'], desk.api.session
         desk.startRehearsalWith({'teams': 2, 'auto': False})
@@ -159,6 +160,10 @@ class SettingsLayoutTest(DeskCase):
                 if q['type'] == 'sheet':
                     w.setProperty('workspace', 3); pump(12); look('teams, marking a sheet'); w.setProperty('workspace', 0)
                 http(port, 'host/close', {'expectedQuestion': current}, session)
+            # Nobody has scored, so the round ends in a tie: Sudden Death's card, then on to the next round.
+            wait(lambda: (desk.view.get('suddenDeath') or {}).get('status') == 'ready', what='Sudden Death')
+            pump(12); look('live Sudden Death')
+            http(port, 'host/sudden-death', {'action': 'skip', 'expectedQuestion': current}, session)
         for workspace in range(9):
             for width in (1000, 1280):
                 w.setProperty('workspace', workspace); w.setProperty('width', width); pump(20)

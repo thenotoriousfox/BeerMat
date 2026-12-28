@@ -111,13 +111,14 @@ function clockText(question, offset = 0) {
   if (question.type === 'bingo' || question.type === 'musicbingo') return t(question.paused ? 'Paused' : question.live ? 'Eyes down — game in progress' : 'Game over');
   if (question.held) return t('Get ready: the question is on its way');
   if (question.paused) return t('Paused · {n}s remaining', {n: Math.ceil(question.remaining / 1000)});
-  if (!question.open || question.deadline <= Date.now() + offset) return t('Answers closed');
+  // A team watching Sudden Death sees the clock too, though the question is never open to it.
+  if (!(question.open || question.spectator && question.live) || question.deadline <= Date.now() + offset) return t('Answers closed');
   return t('{n}s remaining', {n: Math.max(0, Math.ceil((question.deadline - Date.now() - offset) / 1000))});
 }
 export const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 // onScreen: the TV, where a put-in-order list moves into the right order itself, so the box only says who got it right.
 // A Number answer with the margin that also counted: "1969 (± 2)".
-export const answerWithTolerance = q => !q.answer || !q.tolerance ? q.answer : `${q.answer} (± ${q.tolerance}${q.tolerancePercent ? '%' : ''})`;
+export const answerWithTolerance = q => q.answer && q.unit ? `${q.answer} ${q.unit}` : !q.answer || !q.tolerance ? q.answer : `${q.answer} (± ${q.tolerance}${q.tolerancePercent ? '%' : ''})`;
 // A choice's label: "B. Mars", or for a two-button question (pair) just "True", in the quiz's language.
 export const optionLabel = (q, i) => q.pair ? t(q.options[i]) : `${letters[i]}. ${q.options[i]}`;
 export function renderSolution(container, question, {onScreen = false} = {}) {
@@ -163,6 +164,51 @@ export function renderSolution(container, question, {onScreen = false} = {}) {
     }));
     if (n) container.append(list);
   }
+}
+// ---- Round-End Sudden Death (server.js suddenDeath) ----
+// How far out an answer was: "Spot on!" or "12 away".
+export const awayText = a => a.distance === 0 ? t('Spot on!') : t('{n} away', {n: a.distance});
+// What happened, once the answer is revealed.
+export const suddenResult = sd => sd.winner ? t('{team} wins the bonus point', {team: sd.winner.name}) : sd.tied?.length ? t('Equally close: {teams} play another tie-breaker', {teams: sd.tied.join(', ')}) : t('Nobody wins the point this time');
+// What a team's phone says about it: the teams level for first play, the rest watch.
+export const suddenNote = sd => !sd ? '' : ['won', 'tied', 'none'].includes(sd.status) ? suddenResult(sd) : sd.status === 'closed' ? t('Answers are in. Who was closest?')
+  : !sd.playing ? t('The joint leaders ({teams}) are competing for one bonus point. Watch the TV!', {teams: sd.teams.map(x => x.name).join(', ')})
+  : sd.status === 'ready' ? t('You’re level for first place! A tie-breaker is next: the closest answer wins one bonus point.') : t('The closest answer wins one bonus point');
+// The quizmaster's panel, on the browser desk and the phone deck: who's level, the question and its answer, what came
+// in, and the controls. `run(action, done)` asks the server.
+export function renderSuddenDeath(box, sd, run, busy = false) {
+  box.hidden = !sd; if (!sd) return;
+  const key = JSON.stringify([sd, busy, document.documentElement.lang]); if (box.dataset.sudden === key) return; box.dataset.sudden = key;
+  const live = sd.status && !['skipped', 'over'].includes(sd.status), withUnit = q => `${q.answer}${q.unit ? ' ' + q.unit : ''}`;
+  const button = (label, action, done, cls = '', ask = '') => {const b = element('button', label, cls); b.type = 'button'; b.disabled = busy; b.dataset.sudden = action; b.onclick = () => {if (!ask || confirm(ask)) run(action, done);}; return b;};
+  const short = sd.enabled && sd.pool.short && !live, out = [];
+  box.classList.toggle('live', !!live);
+  if (!live) out.push(element('p', sd.status === 'skipped' ? t('Sudden Death skipped') : sd.status === 'over' ? t('No longer a tie: the quiz carries on') : sd.enabled ? t('Sudden Death is on: {n} unused tie-breakers', {n: sd.pool.unused}) : t('Sudden Death is off for this quiz'), 'muted'));
+  if (short) out.push(element('p', '⚠ ' + t('{n} tie-breakers is fewer than the {m} recommended (one a scored round, and two spare)', {n: sd.pool.count, m: sd.pool.recommended}), 'warning'));
+  if (live) {
+    out.push(element('p', `${t('SUDDEN DEATH')}${sd.round ? ' · ' + sd.round : ''}`, 'eyebrow'));
+    const teams = element('p', undefined, 'sudden-teams'), playing = sd.status === 'ready' ? sd.teams : sd.eligible;
+    teams.append(element('strong', t('Level for first place') + ': '), document.createTextNode(playing.map(x => x.name + (sd.status === 'answering' && x.answered ? ' ✓' : '')).join(', '))); out.push(teams);
+    if (sd.status === 'answering') out.push(element('p', t('{n} of {total} teams answered', {n: sd.eligible.filter(x => x.answered).length, total: sd.eligible.length})));
+    if (sd.question && !sd.question.voided) {
+      out.push(element('p', sd.question.text, 'sudden-text'), element('p', t('Answer: {answer}', {answer: withUnit(sd.question)}), 'sudden-key'));
+      if (sd.answers.length) {const list = element('ol', undefined, 'sudden-answers'); list.append(...sd.answers.map(a => {const li = element('li', undefined, a.points ? 'won' : ''); li.append(element('span', a.name, 'team-name'), element('span', a.value), element('span', awayText(a), 'muted'), element('strong', a.points ? '+1' : '')); return li;})); out.push(list);}
+      if (sd.status === 'won') out.push(element('p', `🏆 ${suddenResult(sd)}: ${t('+1 POINT')}`, 'sudden-won'), element('p', t('Marked wrong? Give a team the point under its answer: it moves from the other team.'), 'muted'));
+      if (sd.status === 'tied') out.push(element('p', suddenResult({tied: sd.teams.map(x => x.name)}), 'sudden-won'));
+    }
+    if (sd.status === 'none') out.push(element('p', t('Nobody has won it: ask again, use another tie-breaker, or skip.'), 'sudden-won'));
+    if (sd.unmarked) out.push(element('p', '⚠ ' + t('{n} answers in this round haven’t been marked yet: mark them first, they could change the tie.', {n: sd.unmarked}), 'warning'));
+    if (sd.can.start && sd.next) out.push(element('p', `${t('Next question: {question}', {question: sd.next.text})} (${withUnit(sd.next)})`, 'muted'));
+    if (sd.exhausted && sd.blocking) out.push(element('p', '⚠ ' + t('No unused tie-breakers left: add more in Quizzes, or skip Sudden Death.'), 'warning'));
+    const row = element('div', undefined, 'row sudden-controls');
+    if (sd.can.start) row.append(button(sd.status === 'ready' ? t('Ask the tie-breaker') : t('Ask another tie-breaker'), 'start', t('Tie-breaker opened')));
+    if (sd.can.retry) row.append(button(t('Ask it again'), 'retry', t('Tie-breaker opened'), 'subtle'));
+    if (sd.can.replace && sd.status === 'ready') row.append(button(t('Use a different one'), 'replace', t('Another tie-breaker is ready'), 'subtle'));
+    else if (sd.can.replace && ['answering', 'won'].includes(sd.status)) row.append(button(t('Replace this tie-breaker'), 'replace', t('Tie-breaker opened'), 'subtle', t('Replace this tie-breaker? Its answers are thrown away, and the point with them.')));
+    if (sd.can.skip) row.append(button(t('Skip Sudden Death'), 'skip', t('Sudden Death skipped'), 'subtle', t('Skip Sudden Death? Nobody wins the bonus point, and the quiz carries on.')));
+    if (row.children.length) out.push(row);
+  }
+  box.replaceChildren(...out);
 }
 export function selectOptions(select, entries, chosen) {
   const signature = JSON.stringify(entries);

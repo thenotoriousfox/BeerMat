@@ -30,6 +30,7 @@ struct PlayView: View {
                         if game.team?.waiting == true { Lobby(title: t("You’re in the waiting room"), text: t("The quizmaster will let you in shortly.")); WaitingSetup() }
                         else if game.settings.ended { Lobby(title: t("That’s the quiz!"), text: t("Thanks for playing. Final scores are on the TV.")); KeepResult() }
                         else if let q = game.question {
+                            if let sd = game.suddenDeath { SuddenNote(sudden: sd) }
                             if nativeTypes.contains(q.type) { QuestionView(q: q).id(q.id) } else { BrowserRound(q: q) }
                         } else { Lobby(title: t("You’re in!"), text: t("Waiting for the quiz to start. Keep this app open.")); WaitingSetup() }
                         // Between questions the leaderboard, as on the browser player and the TV.
@@ -43,6 +44,18 @@ struct PlayView: View {
 }
 
 private func format(_ n: Double) -> String { n == n.rounded() ? String(Int(n)) : String(format: "%.1f", n) }
+
+/// Round-End Sudden Death on a team's phone: the teams level for first are playing, the rest are told what they're watching.
+private struct SuddenNote: View {
+    let sudden: SuddenDeath
+    var body: some View {
+        let (phrase, values) = sudden.note
+        VStack(alignment: .leading, spacing: 4) {
+            Text(t("SUDDEN DEATH")).font(Brand.display(24, .title2)).tracking(2).foregroundStyle(Brand.goldHi)
+            Text(t(phrase, values)).fontWeight(.semibold)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Brand.raised, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
 
 /// The leaderboard between questions; during the TV's reveal, only the places it has shown.
 private struct Leaderboard: View {
@@ -182,22 +195,24 @@ private struct QuestionHead: View {
 /// Time left, from the server's deadline; only a display, as the server decides lateness.
 private struct Countdown: View {
     let q: Question, offset: Double
+    // Sudden Death's spectators can't answer (their question isn't open), but watch the same clock.
+    private var running: Bool { q.open || (q.spectator && q.live) }
     private func status(left: Double) -> String {
         if q.held { return t("Listen: the question comes to your phone when it’s been read out") }
         if q.paused { return t("Paused · {n}s remaining", ["n": Int(ceil(q.remaining / 1000))]) }
-        if !q.open || left <= 0 { return q.revealed ? t("Answer revealed") : t("Answers closed") }
+        if !running || left <= 0 { return q.revealed ? t("Answer revealed") : t("Answers closed") }
         return t("{n}s remaining", ["n": Int(ceil(left / 1000))])
     }
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.2)) { context in
             let now = context.date.timeIntervalSince1970 * 1000
             let left = q.paused ? q.remaining : max(0, q.deadline - now - offset)
-            let low = q.open && !q.paused && left > 0 && left <= 10000
+            let low = running && !q.paused && left > 0 && left <= 10000
             VStack(alignment: .leading) {
                 Text(status(left: left))
-                    .font(Brand.display(22, .headline)).foregroundStyle(q.open ? (low ? Brand.bad : Brand.goldHi) : Brand.muted)
+                    .font(Brand.display(22, .headline)).foregroundStyle(running ? (low ? Brand.bad : Brand.goldHi) : Brand.muted)
                     .animation(.easeInOut, value: low)
-                if q.open && q.seconds > 0 {
+                if running && q.seconds > 0 {
                     ProgressView(value: min(1, max(0, left / (Double(q.seconds) * 1000)))).tint(low ? Brand.bad : Brand.gold)
                 }
             }
@@ -233,6 +248,7 @@ private struct QuestionView: View {
         if q.held { EmptyView() }
         else if q.type != "pinpoint" { MediaView(server: model.serverBase, q: q, offset: model.offset) }
         if q.held { EmptyView() }
+        else if q.spectator { RevealedAnswer(q: q) }
         else if q.type == "buzzer" { BuzzerView(q: q) }
         else if q.type == "bingo" || q.type == "musicbingo" { BingoView(q: q) }
         else if q.type == "clips" { ClipsView(q: q) }
@@ -297,7 +313,7 @@ private struct QuestionView: View {
                             .focused($typing, equals: i).padding(12).background(Brand.panel, in: RoundedRectangle(cornerRadius: 12)).disabled(locked)
                     }
                 default:
-                    TextField(q.type == "nearest" ? (q.notOver ? t("Your number (closest without going over)") : t("Your number (closest wins)")) : q.type == "number" ? t("Your number") : t("Your answer"), text: $text)
+                    TextField(typeLabel, text: $text)
                         .keyboardType(q.type == "number" || q.type == "nearest" ? .numbersAndPunctuation : .default)
                         .focused($typing, equals: 0).padding(14).background(Brand.panel, in: RoundedRectangle(cornerRadius: 14)).disabled(locked)
                         .onChange(of: text) { text = String($0.prefix(300)) }
@@ -314,9 +330,7 @@ private struct QuestionView: View {
             }
             else { BigButton(title: t("Lock in answer"), enabled: !model.busy && ready && (most == 0 || stake != nil)) { confirmSubmit = true }
                 .fullScreenCover(isPresented: $confirmSubmit) { lockInScreen } }
-            if q.revealed { ForEach(revealLines(q), id: \.self) { Text($0).font(.title3.bold()).foregroundStyle(Brand.good) } }
-            if q.revealed { VarCheckView(question: q.id) }
-            if q.revealed && !q.answerNote.isEmpty { Text(q.answerNote).foregroundStyle(Brand.muted) }
+            RevealedAnswer(q: q)
         }
         Color.clear.frame(height: 0)
             .onAppear { restore(submitted?.value ?? game.draft) }
@@ -335,6 +349,16 @@ private struct QuestionView: View {
         return LockInView(question: blank ? t("Some sheet answers are blank. Submit this as your final sheet?") : t("Submit this as your final answer?"),
                           answer: typedAnswer.isEmpty ? "" : t("“{answer}”", ["answer": typedAnswer]),
                           submit: { confirmSubmit = false; model.submit(value, wager: stake) }, cancel: { confirmSubmit = false })
+    }
+
+    /// What the box to type in asks for.
+    private var typeLabel: String {
+        switch q.type {
+        case "nearest" where !q.unit.isEmpty: return t("Your number in {unit} (closest wins)", ["unit": q.unit])
+        case "nearest": return q.notOver ? t("Your number (closest without going over)") : t("Your number (closest wins)")
+        case "number": return t("Your number")
+        default: return t("Your answer")
+        }
     }
 
     private var value: Any {
@@ -368,6 +392,18 @@ private struct QuestionView: View {
         default: break
         }
         loaded = true
+    }
+}
+
+/// Once it's revealed: the answer, a VAR Check and the quizmaster's note.
+private struct RevealedAnswer: View {
+    let q: Question
+    var body: some View {
+        if q.revealed {
+            ForEach(revealLines(q), id: \.self) { Text($0).font(.title3.bold()).foregroundStyle(Brand.good) }
+            VarCheckView(question: q.id)
+            if !q.answerNote.isEmpty { Text(q.answerNote).foregroundStyle(Brand.muted) }
+        }
     }
 }
 
@@ -552,6 +588,7 @@ func revealLines(_ q: Question) -> [String] {
             return "\(i + 1). \(item) — \(answer)"
         }
     }
+    if let answer = q.answer, !answer.isEmpty, !q.unit.isEmpty { return [t("Answer: {answer}", ["answer": "\(answer) \(q.unit)"])] }
     if let answer = q.answer, !answer.isEmpty { return [t("Answer: {answer}", ["answer": q.pair.isEmpty ? withTolerance(answer, q.tolerance, percent: q.tolerancePercent) : t(answer)])] }
     return []
 }

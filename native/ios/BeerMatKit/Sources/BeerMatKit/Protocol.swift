@@ -56,6 +56,8 @@ public struct Question: Equatable {
     public var revealSeconds = 0
     /// Music bingo's reaction table: the song playing (its number), quickest dabs first.
     public var reactionSong: Int? { (raw["reactionTable"] as? [String: Any]).map { $0.int("song") } }
+    /// Sudden Death: what the number is in ("metres"), and a team that isn't level for first only watches.
+    public var unit = "", spectator = false
     /// The whole question as the server sent it, for the formats with more to draw (bingo, word trail, clips…).
     public var raw: [String: Any] = [:]
     public var isTimed: Bool { type != "bingo" && type != "musicbingo" }
@@ -75,6 +77,30 @@ public func withTolerance(_ answer: String, _ tolerance: Double, percent: Bool) 
 
 public struct MyVar: Equatable { public let left: Int?, status: String?, points: Int?, canAsk: Bool }
 
+/// Round-End Sudden Death (server.js publicSuddenDeath): the teams level for first place play one number question for a
+/// bonus point. `playing`: this team is one of them; the rest watch.
+public struct SuddenDeath: Equatable {
+    public let status: String, playing: Bool, teams: [String], winner: String?, tied: [String]
+
+    static func parse(_ o: [String: Any]) -> SuddenDeath {
+        SuddenDeath(status: o.str("status"), playing: o.bool("playing"), teams: (o["teams"] as? [[String: Any]] ?? []).map { $0.str("name") },
+                    winner: (o["winner"] as? [String: Any])?.str("name"), tied: o.strings("tied"))
+    }
+
+    /// What a team's phone says about it, as an English phrase of web/i18n.js and its values (web/app.js suddenNote).
+    public var note: (String, [String: Any]) {
+        switch status {
+        case "won", "tied", "none":
+            if let winner { return ("{team} wins the bonus point", ["team": winner]) }
+            return tied.isEmpty ? ("Nobody wins the point this time", [:]) : ("Equally close: {teams} play another tie-breaker", ["teams": tied.joined(separator: ", ")])
+        case "closed": return ("Answers are in. Who was closest?", [:])
+        default:
+            if !playing { return ("The joint leaders ({teams}) are competing for one bonus point. Watch the TV!", ["teams": teams.joined(separator: ", ")]) }
+            return (status == "ready" ? "You’re level for first place! A tie-breaker is next: the closest answer wins one bonus point." : "The closest answer wins one bonus point", [:])
+        }
+    }
+}
+
 public struct PlayerState {
     public let proto: Int, serverTime: Double, build: String, event: String
     public let settings: Settings, team: Team?, question: Question?, answer: Answer?, draft: Any?
@@ -88,6 +114,7 @@ public struct PlayerState {
     /// VAR Check for the question on the phone (nil when switched off); one a night rather than one a round.
     public var myVar: MyVar?
     public var varPerNight = false
+    public var suddenDeath: SuddenDeath?
 
     /// The leaderboard as a team's phone shows it: during a reveal, only the places already on the TV.
     public var board: [Standing] {
@@ -117,6 +144,7 @@ public struct PlayerState {
         state.myVar = (o["myVar"] as? [String: Any]).map { v in
             MyVar(left: number(v["left"]).map { Int($0) }, status: v["status"] as? String, points: number(v["points"]).map { Int($0) }, canAsk: v.bool("canAsk"))
         }
+        state.suddenDeath = (o["suddenDeath"] as? [String: Any]).map(SuddenDeath.parse)
         state.varPerNight = s.str("varCheck") == "night"
         return state
     }
@@ -146,6 +174,7 @@ extension Question {
         question.itemAnswers = q.strings("itemAnswers")
         question.tolerance = q.num("tolerance") ?? 0; question.tolerancePercent = q.bool("tolerancePercent"); question.notOver = q.bool("notOver"); question.pair = q.str("pair")
         question.held = q.bool("held"); question.fixedSix = q.bool("fixedSix"); question.onTheFly = q.bool("onTheFly"); question.reveal = q.str("reveal"); question.revealSeconds = q.int("revealSeconds")
+        question.unit = q.str("unit"); question.spectator = q.bool("spectator")
         question.raw = q
         return question
     }

@@ -1,7 +1,7 @@
 import './compat.js';
 import {qrMatrix} from './qr.js';
 import {t, setLanguage, language, languages, translatePage} from './i18n.js';
-import {$, element, api, message, readStorage, writeStorage, renderMedia, revealPicture, renderBoard, renderSolution, timeText, letters, live, enableSound, buzzSound, useSounds, playSound, playClip, playEnding, stopSound, soundLength, isAudio, wheelTicks, stopWheelTicks, buzzerNames, FIRST_BUZZER, renderPinpoint, selectOptions, bingoCall, seededOrder, fanfare, avatar, adjacent, renderSnake, tileWord, optionLabel, renderClues, followVideo, riskNote} from './app.js';
+import {$, element, api, message, readStorage, writeStorage, renderMedia, revealPicture, renderBoard, renderSolution, timeText, letters, live, enableSound, buzzSound, useSounds, playSound, playClip, playEnding, stopSound, soundLength, isAudio, wheelTicks, stopWheelTicks, buzzerNames, FIRST_BUZZER, renderPinpoint, selectOptions, bingoCall, seededOrder, fanfare, avatar, adjacent, renderSnake, tileWord, optionLabel, renderClues, followVideo, riskNote, suddenNote, suddenResult, awayText as distanceText} from './app.js';
 const role = document.body.dataset.role;
 let secret = readStorage('beermat-team'), current = null, renderedQuestion = 'unset', offset = 0, online = false, submitting = false, draftTimer, draftGeneration = 0;
 // The native apps hand their team to this page, for a round format they don't draw themselves, as #team=<code>: the
@@ -49,7 +49,7 @@ function updateControls() {
   inputs().forEach(input => input.disabled = !canAnswer || submitting);
   $('inputs').querySelectorAll('button').forEach(button => button.disabled = !canAnswer || submitting);
   $('submit').disabled = !canAnswer || submitting;
-  $('submit').hidden = !q?.live || !!current.answer;
+  $('submit').hidden = !q?.live || !!current.answer || !!q.spectator;
   $('awayNote').hidden = !(q?.open && !current.answer);
   $('status').textContent = q?.held ? t('Listen: the question comes to your phone when it’s been read out') : q ? timeText(q, offset) : '';
   if (q) revealPicture($('media'), q, offset);
@@ -277,7 +277,7 @@ function buildInputs(q) {
     }
     return;
   }
-  const label = element('label', q.type === 'nearest' ? (q.notOver ? t('Your number (closest without going over)') : t('Your number (closest wins)')) : q.type === 'number' ? t('Your number') : t('Your answer')), input = element('input');
+  const label = element('label', q.type === 'nearest' ? (q.unit ? t('Your number in {unit} (closest wins)', {unit: q.unit}) : q.notOver ? t('Your number (closest without going over)') : t('Your number (closest wins)')) : q.type === 'number' ? t('Your number') : t('Your answer')), input = element('input');
   input.name = 'answer-0'; input.autocomplete = 'off'; input.maxLength = 300; input.type = 'text';
   if (q.type === 'number' || q.type === 'nearest') {input.inputMode = 'decimal'; input.pattern = '-?[0-9]+(\\.[0-9]+)?';}
   label.append(input); box.append(label);
@@ -370,9 +370,9 @@ function playerState(s) {
     $('game').classList.toggle('idle', !q);
     renderMedia($('media'), q?.type === 'pinpoint' ? null : q);
     const bingo = q?.type === 'bingo' || q?.type === 'musicbingo';
-    $('answerForm').hidden = !q || bingo || ['buzzer', 'clips'].includes(q?.type); $('buzzBox').hidden = q?.type !== 'buzzer'; $('bingoBox').hidden = !bingo; $('clipBox').hidden = q?.type !== 'clips';
+    $('answerForm').hidden = !q || !!q.spectator || bingo || ['buzzer', 'clips'].includes(q?.type); $('buzzBox').hidden = q?.type !== 'buzzer'; $('bingoBox').hidden = !bingo; $('clipBox').hidden = q?.type !== 'clips';
     if (bingo) buildTicket(q);
-    if (q && !q.held) {
+    if (q && !q.held && !q.spectator) {
       buildInputs(q); buildStake(q); syncPicks();
       const saved = readStorage(draftKey(q.id));
       if (saved) {try {localDraft = JSON.parse(saved);} catch {}}
@@ -385,6 +385,8 @@ function playerState(s) {
       if (box) box.focus({preventScroll: true});
     }
   }
+  // Sudden Death: the teams level for first answer; the rest are told what they're watching.
+  const note = s.team.waiting ? '' : suddenNote(s.suddenDeath); $('suddenNote').hidden = !note; $('suddenNote').replaceChildren(element('strong', t('SUDDEN DEATH')), element('span', note));
   // Until the quiz starts (or while a team waits to be let in) the phone shows the waiting screen, with the team's
   // photo and buzzer sound on it; after that they are in the team menu.
   const lobby = s.team.waiting || !q;
@@ -410,7 +412,7 @@ function playerState(s) {
 }
 // After a question: a clear ✓ / ✗ card with the points it earned.
 function renderResult(s) {
-  const q = s.question, a = s.answer, done = q && !q.live && q.type !== 'vote';
+  const q = s.question, a = s.answer, done = q && !q.live && q.type !== 'vote' && !q.spectator;
   $('resultCard').hidden = !done || (a && a.points === undefined);
   if (!done) {$('varBox').hidden = true; return;}
   const points = a?.points ?? 0;
@@ -468,7 +470,9 @@ function displayState(s) {
     $('joinStatus').textContent = !joining ? t('Registration is closed — ask the quizmaster to join') : s.teams.length ? (s.teams.length === 1 ? t('1 team has joined') : t('{n} teams have joined', {n: s.teams.length})) : t('Be the first team to join!');
   }
   $('joinHint').textContent = !joining ? '' : online ? t('Join: {url}', {url: address}) : t('Join: Wi-Fi “{ssid}” → {url}', {ssid: joinSsid, url: address});
-  $('boardSection').hidden = s.view !== 'leaderboard'; $('projectQuestion').hidden = s.view !== 'question';
+  $('boardSection').hidden = s.view !== 'leaderboard';
+  const sudden = s.view === 'question' && !!s.suddenDeath; $('projectQuestion').hidden = s.view !== 'question' || sudden;
+  $('suddenSection').hidden = !sudden; if (sudden) renderSudden(s);
   // Review: a past question shown with its answers and scores.
   $('reviewSection').hidden = s.view !== 'review';
   if (s.view === 'review' && s.review) {
@@ -579,6 +583,23 @@ function sortSequence(list, q) {
     li.style.transition = `transform .8s cubic-bezier(.2, .8, .2, 1) ${item * 0.08}s`; li.style.transform = '';
   }
 }
+// Sudden Death has the TV to itself: who's level for first, the question and the clock, then the answer, how close each
+// team was, the point and the new leaderboard. The server sends no answers until the reveal.
+function renderSudden(s) {
+  const sd = s.suddenDeath, q = sd.question ? s.question : null, shown = !!q?.revealed && ['won', 'tied', 'none'].includes(sd.status);
+  $('suddenTeams').replaceChildren(...sd.teams.map(team => {const li = element('li', undefined, shown && sd.winner?.id === team.id ? 'won' : ''); if (team.photo) li.append(avatar(team.photo)); li.append(element('span', team.name)); return li;}));
+  $('suddenLevel').hidden = shown;
+  $('suddenQuestion').textContent = !q ? t('Get ready…') : q.text || '🎙 ' + t('Listen to the quizmaster'); $('suddenQuestion').classList.toggle('small', shown);
+  $('suddenStatus').hidden = !q || shown; $('suddenStatus').textContent = q ? timeText(q, offset) : '';
+  $('suddenAnswered').hidden = !q || shown; $('suddenAnswered').textContent = t('{n} of {total} teams answered', {n: sd.answered, total: sd.teams.length});
+  $('suddenResult').hidden = !shown;
+  const key = shown ? JSON.stringify([sd, q.answer]) : ''; if ($('suddenResult').dataset.key === key) return; $('suddenResult').dataset.key = key;
+  if (!shown) return;
+  $('suddenAnswer').textContent = t('Answer: {answer}', {answer: q.answer + (sd.unit ? ' ' + sd.unit : '')}); $('suddenExplain').textContent = q.answerNote || '';
+  $('suddenAnswers').replaceChildren(...sd.answers.map(a => {const li = element('li', undefined, sd.winner?.id === a.team ? 'won' : ''); li.append(element('span', a.name, 'team-name'), element('span', a.answer), element('strong', distanceText(a))); return li;}));
+  $('suddenWinner').textContent = suddenResult(sd); $('suddenPoint').hidden = !sd.winner;
+  renderBoard($('suddenBoard'), s.teams.slice(0, 5));
+}
 function renderFirst(q) {
   if (q && !q.revealed) firstArmed = q.id;
   if (String(q?.id) !== $('firstPlace').dataset.question && !['fasttrack', 'var'].includes($('firstPlace').dataset.question)) {clearTimeout(firstTimer); $('firstPlace').hidden = true;}
@@ -586,10 +607,10 @@ function renderFirst(q) {
   firstArmed = null;
   const f = q.first; if (!f) return;
   const box = $('firstPlace'); box.dataset.question = q.id;
-  $('firstKind').textContent = f.kind === 'tieBreaker' ? t('TIE-BREAKER WINNER') : f.kind === 'nearest' ? t('CLOSEST ANSWER') : t('FASTEST FINGERS');
+  $('firstKind').textContent = f.kind === 'suddenDeath' ? t('SUDDEN DEATH') : f.kind === 'tieBreaker' ? t('TIE-BREAKER WINNER') : f.kind === 'nearest' ? t('CLOSEST ANSWER') : t('FASTEST FINGERS');
   $('firstPhoto').replaceChildren(f.photo ? avatar(f.photo) : element('span', [...f.name][0].toUpperCase(), 'avatar first-initial'));
   $('firstName').textContent = f.name;
-  $('firstDetail').textContent = f.kind !== 'fastest' ? t('Answered {answer}', {answer: f.answer}) : t('{s}s', {s: (f.ms / 1000).toFixed(1)});
+  $('firstDetail').textContent = f.kind === 'suddenDeath' ? t('+1 POINT') : f.kind !== 'fastest' ? t('Answered {answer}', {answer: f.answer}) : t('{s}s', {s: (f.ms / 1000).toFixed(1)});
   box.hidden = false; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
   buzzSound(f.name, f.sound);
   clearTimeout(firstTimer); firstTimer = setTimeout(() => {box.hidden = true;}, 7000);
@@ -1119,5 +1140,5 @@ if (role === 'display') {
   new ResizeObserver(fitStage).observe($('stage'));
   $('stage').addEventListener('load', fitStage, true); document.fonts?.ready.then(() => {titleFit = ''; fitTitle(); fitStage();});
 }
-setInterval(() => {if (role === 'player') updateControls(); else if (current) {if (current.question && current.question.type !== 'pinpoint') revealPicture($('media'), current.question, offset); $('status').textContent = timeText(current.question, offset); renderCountdown(); fitTitle(); fitStage(); countdownCue();}}, 200);
+setInterval(() => {if (role === 'player') updateControls(); else if (current) {if (current.question && current.question.type !== 'pinpoint') revealPicture($('media'), current.question, offset); $('status').textContent = $('suddenStatus').textContent = timeText(current.question, offset); renderCountdown(); fitTitle(); fitStage(); countdownCue();}}, 200);
 const updates = live(refresh, () => role === 'player' ? secret : role === 'display' ? tvKey : '', 5000, () => role === 'display' ? 'tv' : 'key');

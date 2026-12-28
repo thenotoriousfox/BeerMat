@@ -6,6 +6,7 @@ kept exactly as they are."""
 import base64
 import copy
 import json
+import re
 import secrets
 from pathlib import Path
 
@@ -81,6 +82,8 @@ OPTIONS = [
     ('reactionPoints', 'Points for the quickest team on each song', 'int', (0, 10), lambda t, q: t == 'musicbingo' and q.get('reactions')),
     ('partScoring', 'Sheet scoring', 'choice', [('each', 'A point for each part'), ('split', "The question's points shared"), ('all', 'Points only when every part is right')], lambda t, q: t == 'sheet'),
 ]
+# What makes a round scored (model.js scoredRound): Sudden Death wants a tie-breaker for each, and two spare.
+SCORING = ('points', 'speedBonus', 'linkPoints', 'goWidePoints', 'fiftyPoints', 'penalty', 'passPenalty', 'agreePoints', 'reactionPoints')
 DEFAULTS = {'reveal': '', 'perCall': 1, 'bonusMode': 'sliding', 'bonusPlaces': 1, 'places': 1, 'variation': 'classic', 'agreeSeconds': 10, 'mode': 'line', 'clipSeconds': 15, 'partScoring': 'each'}
 PICTURE, SOUND, VIDEO = ('.png', '.jpg', '.jpeg', '.webp'), ('.mp3', '.ogg', '.wav'), ('.mp4', '.webm')
 
@@ -94,6 +97,7 @@ class Library(QObject):
         self.api, self.media_dir = api, media_dir
         self._server, self._draft, self._dirty = None, None, False
         self._selected = (-1, -1)
+        self._sudden = False        # the editor is on Sudden Death's tie-breakers, not a question
 
     # ---- the server's copy ----
     def received(self, library):
@@ -105,7 +109,7 @@ class Library(QObject):
 
     def discard(self):
         """A quiz file was loaded: its quiz replaces any unsaved edits (the desk asked first), with nothing selected."""
-        self._dirty, self._selected = False, (-1, -1)
+        self._dirty, self._selected, self._sudden = False, (-1, -1), False
         if self._server is not None:
             self._draft = copy.deepcopy(self._server)
         self.changed.emit()
@@ -134,7 +138,82 @@ class Library(QObject):
                 rows.append({'kind': 'question', 'round': r, 'question': i, 'text': q.get('text') or q.get('title') or '(no question yet)',
                              'type': names.get(q.get('type'), q.get('type', '')), 'selected': (r, i) == self._selected,
                              'tieBreaker': bool(q.get('tieBreaker'))})
+        if rows:
+            pool = self._draft.get('suddenDeath') or {}
+            rows.append({'kind': 'sudden', 'round': -1, 'question': -1, 'text': 'Round-End Sudden Death', 'selected': self._sudden,
+                         'type': f'{len(pool.get("questions") or [])} tie-breakers' if pool.get('enabled') else 'off'})
         return rows
+
+    # ---- Round-End Sudden Death: its switch, its time and its own number questions, apart from the rounds ----
+    @Property('QVariantMap', notify=changed)
+    def sudden(self):
+        pool = (self._draft or {}).get('suddenDeath') or {}
+        rounds = sum(1 for r in (self._draft or {}).get('rounds', [])
+                     if any(not q.get('tieBreaker') and q.get('type') != 'vote' and any((q.get(k) or 0) > 0 for k in SCORING) for q in r.get('questions', [])))
+        questions = pool.get('questions') or []
+        return {'open': self._sudden, 'enabled': bool(pool.get('enabled')), 'seconds': pool.get('seconds', 30), 'rounds': rounds,
+                'recommended': rounds + 2, 'short': bool(pool.get('enabled')) and len(questions) < rounds + 2,
+                'questions': [{'text': q.get('text', ''), 'answer': str(q.get('answer', '')), 'unit': q.get('unit', ''), 'answerNote': q.get('answerNote', ''),
+                               'valid': bool(re.fullmatch(r'-?[0-9]{1,15}(\.[0-9]{1,6})?', str(q.get('answer', '')).strip()))} for q in questions]}
+
+    @Slot()
+    def openSudden(self):
+        self._selected, self._sudden = (-1, -1), True
+        self.changed.emit()
+
+    def _pool(self):
+        return self._draft.setdefault('suddenDeath', {'enabled': False, 'seconds': 30, 'questions': []})
+
+    def _pool_touched(self):
+        # Off and empty: the quiz has no Sudden Death at all, as before it was tried.
+        pool = self._pool()
+        if not pool.get('enabled') and not pool.get('questions'):
+            del self._draft['suddenDeath']
+        self._touch()
+
+    @Slot(bool)
+    def setSuddenEnabled(self, on):
+        if self._draft is not None and on != self.sudden['enabled']:
+            self._pool()['enabled'] = on
+            self._pool_touched()
+
+    @Slot(int)
+    def setSuddenSeconds(self, seconds):
+        if self._draft is not None and seconds != self.sudden['seconds']:
+            self._pool()['seconds'] = seconds
+            self._pool_touched()
+
+    @Slot()
+    def addTieBreaker(self):
+        if self._draft is not None:
+            self._pool().setdefault('questions', []).append({'id': 'q' + secrets.token_hex(4), 'text': '', 'answer': ''})
+            self._pool_touched()
+
+    @Slot(int, str, str)
+    def setTieBreaker(self, i, field, value):
+        questions = ((self._draft or {}).get('suddenDeath') or {}).get('questions') or []
+        value = value.strip()
+        if field not in ('text', 'answer', 'unit', 'answerNote') or not 0 <= i < len(questions) or questions[i].get(field, '') == value:
+            return
+        if value or field in ('text', 'answer'):
+            questions[i][field] = value
+        else:
+            questions[i].pop(field, None)
+        self._pool_touched()
+
+    @Slot(int, int)
+    def moveTieBreaker(self, i, step):
+        questions = ((self._draft or {}).get('suddenDeath') or {}).get('questions') or []
+        if 0 <= i < len(questions) and 0 <= i + step < len(questions):
+            questions.insert(i + step, questions.pop(i))
+            self._pool_touched()
+
+    @Slot(int)
+    def deleteTieBreaker(self, i):
+        questions = ((self._draft or {}).get('suddenDeath') or {}).get('questions') or []
+        if 0 <= i < len(questions):
+            del questions[i]
+            self._pool_touched()
 
     @Property('QVariantMap', notify=changed)
     def question(self):
@@ -179,7 +258,7 @@ class Library(QObject):
     # ---- editing ----
     @Slot(int, int)
     def select(self, r, i):
-        self._selected = (r, i)
+        self._selected, self._sudden = (r, i), False
         self.changed.emit()
 
     @Slot(str)
@@ -425,7 +504,7 @@ class Library(QObject):
             r = 0
         questions = rounds[r].setdefault('questions', [])
         questions.append({'id': 'q' + secrets.token_hex(4), 'type': 'text', 'text': '', 'answer': '', 'points': 1, 'seconds': 30})
-        self._selected = (r, len(questions) - 1)
+        self._selected, self._sudden = (r, len(questions) - 1), False
         self._touch()
 
     @Slot()

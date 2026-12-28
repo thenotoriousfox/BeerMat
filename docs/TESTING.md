@@ -20,6 +20,7 @@ X11.
 | Area | Where | Result |
 |---|---|---|
 | Quiz engine, all round formats, scoring, speed bonuses, penalties, tie-breakers | `quiz`, `rounds`, `gameplay`, `hosting` tests; browser suite | pass |
+| Round-End Sudden Death: ties, eligibility, one point only, retry/replace/skip, recovery, final wager, older quizzes | `sudden-death.test.js`, `sudden-death.browser.mjs`, `native/tests/test_sudden_death.py`, `SuddenDeathTest.kt`, `SuddenDeathTests.swift` | pass |
 | SQLite migrations from older databases; restart recovery | `quiz.test.js`, `gameplay.test.js`; browser suite (server restart) | pass |
 | Team reconnection, recovery codes, 4-digit transfer | `gameplay.test.js`; browser suite | pass |
 | Imports (quiz files with media, Google Drive), exports | `gameplay`, `drive` tests; browser suite | pass |
